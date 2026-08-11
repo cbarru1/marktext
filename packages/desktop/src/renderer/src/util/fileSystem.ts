@@ -35,21 +35,17 @@ const toHex = (buf: ArrayBuffer | Uint8Array): string => {
 // used by callers in this file.
 export const getHash = async(
   content: string | Uint8Array | ArrayBuffer,
-  encoding?: string,
+  _encoding?: string,
   type?: HashType
 ): Promise<string> => {
   const algo = type === 'sha1' ? 'SHA-1' : type === 'sha256' ? 'SHA-256' : 'SHA-512'
   let data: Uint8Array
-  if (encoding === 'utf8' || encoding == null) {
-    data = new TextEncoder().encode(typeof content === 'string' ? content : String(content))
-  } else if (content instanceof Uint8Array) {
+  if (content instanceof Uint8Array) {
     data = content
   } else if (content instanceof ArrayBuffer) {
     data = new Uint8Array(content)
-  } else if (typeof content === 'string') {
-    data = new TextEncoder().encode(content)
   } else {
-    data = new TextEncoder().encode(String(content))
+    data = new TextEncoder().encode(content)
   }
   // TS lib's Uint8Array<ArrayBufferLike> doesn't satisfy BufferSource's
   // strict ArrayBuffer expectation in newer @types/node; cast through unknown.
@@ -84,7 +80,8 @@ export const moveImageToFolder = async(
       if (noHashPath === imagePath) {
         return toResult(imagePath)
       }
-      const hash = await getContentHash(imagePath)
+      const imageBytes = await window.fileUtils.readFile(imagePath)
+      const hash = await getContentHash(imageBytes as string | Uint8Array)
       const hashFilePath = window.path.join(outputDir, `${hash}${ext}`)
       await window.fileUtils.copy(imagePath, hashFilePath)
       return toResult(hashFilePath)
@@ -95,7 +92,7 @@ export const moveImageToFolder = async(
     const file = image as File
     const imagePath = window.path.join(
       outputDir,
-      `${dayjs().format('YYYY-MM-DD-HH-mm-ss')}-${file.name}`
+      `${dayjs().format('YYYY-MM-DD-HH-mm-ss')}-${window.crypto.randomUUID()}-${file.name}`
     )
 
     const buffer = new Uint8Array(await file.arrayBuffer())

@@ -259,8 +259,8 @@ const pathAPI = {
   normalize: (...args: Parameters<typeof pathe.normalize>) => pathe.normalize(...args),
   parse: (...args: Parameters<typeof pathe.parse>) => pathe.parse(...args),
   format: (...args: Parameters<typeof pathe.format>) => pathe.format(...args),
-  sep: pathe.sep,
-  delimiter: pathe.delimiter
+  sep: bootInfo?.platform === 'win32' ? '\\' : '/',
+  delimiter: bootInfo?.platform === 'win32' ? ';' : ':'
   // Note: `pathe.posix` / `pathe.win32` are intentionally not exposed.
   // Each contains a self-reference (`pathe.posix.posix === pathe.posix`),
   // which breaks structured cloning inside `contextBridge.exposeInMainWorld`.

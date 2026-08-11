@@ -16,7 +16,7 @@ export const editorWinOptions: Readonly<BrowserWindowConstructorOptions> = Objec
     // enable it always and set the HTML spelling attribute to false.
     spellcheck: true,
     nodeIntegration: false,
-    webSecurity: false,
+    webSecurity: true,
     preload: path.join(__dirname, '../preload/index.js')
   },
   useContentSize: true,
@@ -37,7 +37,7 @@ export const preferencesWinOptions: Readonly<BrowserWindowConstructorOptions> = 
     // Always true to access native spellchecker.
     spellcheck: true,
     nodeIntegration: false,
-    webSecurity: false,
+    webSecurity: true,
     preload: path.join(__dirname, '../preload/index.js')
   },
   fullscreenable: false,
@@ -76,7 +76,7 @@ export const EXTENSION_HASN: Readonly<{ styledHtml: string; pdf: string }> = Obj
 
 export const TITLE_BAR_HEIGHT: number = isOsx ? 21 : 32
 export const LINE_ENDING_REG = /(?:\r\n|\n)/g
-export const LF_LINE_ENDING_REG = /(?:[^\r]\n)|(?:^\n$)/
+export const LF_LINE_ENDING_REG = /(?:^|[^\r])\n/
 export const CRLF_LINE_ENDING_REG = /\r\n/
 
 export const GITHUB_REPO_URL = 'https://github.com/marktext/marktext'

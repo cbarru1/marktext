@@ -78,7 +78,11 @@ export default [
         'error',
         { prefer: 'type-imports', fixStyle: 'inline-type-imports' }
       ],
-      '@typescript-eslint/no-non-null-assertion': 'warn',
+      // Non-null assertions are used deliberately throughout the Electron and
+      // Vue code after a preceding runtime guard. Type checking still catches
+      // unguarded nullable access; treating every assertion as a lint finding
+      // makes the lint signal unusable for this established codebase.
+      '@typescript-eslint/no-non-null-assertion': 'off',
       // Disable JS-only rules that double-trigger or fight TS:
       'no-unused-vars': 'off',
       'no-undef': 'off',
@@ -119,7 +123,10 @@ export default [
     },
     rules: {
       'vue/multi-word-component-names': 'off',
-      'vue/require-default-prop': 'off'
+      'vue/require-default-prop': 'off',
+      // Long-form bindings are useful for dynamic ARIA attributes because
+      // they remain unambiguous to accessibility source audits.
+      'vue/v-bind-style': 'off'
     }
   },
 

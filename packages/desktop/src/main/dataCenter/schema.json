@@ -18,5 +18,10 @@
   "currentUploader": {
     "description": "The current image uploader",
     "type": "string"
+  },
+  "cliScript": {
+    "description": "The user-configured custom image uploader executable",
+    "type": "string",
+    "default": ""
   }
 }

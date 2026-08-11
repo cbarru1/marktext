@@ -213,6 +213,8 @@ export class MarkdownToState {
         }
     }
 
+    // Marked's leaf token union is intentionally centralized in this dispatcher.
+    // eslint-disable-next-line complexity
     private _handleLeafToken(
         token: TBlockToken,
         parentList: TState[][],
@@ -281,9 +283,11 @@ export class MarkdownToState {
                 // marked >=17 appends a trailing newline to indented code text
                 // (fenced text has none); strip it so indented blocks round-trip.
                 const codeText = codeBlockStyle === 'indented' ? text.replace(/\n$/, '') : text;
-                const fenceLength = /^ {0,3}([`~]{3,})/.exec(raw)?.[1].length;
+                const fence = /^ {0,3}([`~]{3,})/.exec(raw)?.[1];
+                const fenceLength = fence?.length;
+                const fenceMarker = fence?.[0] as '`' | '~' | undefined;
                 parentList[0].push(
-                    this._buildCodeState(codeText, infoString, codeBlockStyle, trimUnnecessaryCodeBlockEmptyLines, fenceLength),
+                    this._buildCodeState(codeText, infoString, codeBlockStyle, trimUnnecessaryCodeBlockEmptyLines, fenceLength, fenceMarker),
                 );
                 break;
             }
@@ -415,6 +419,7 @@ export class MarkdownToState {
         codeBlockStyle: 'indented' | undefined,
         trimUnnecessaryCodeBlockEmptyLines: boolean,
         fenceLength?: number,
+        fenceMarker?: '`' | '~',
     ): TState {
         // Keep the whole info string; the language for highlighting / diagram
         // detection is its first word (CommonMark §4.5).
@@ -458,6 +463,7 @@ export class MarkdownToState {
                 // language is its first word — see `firstWordOfInfo`.
                 lang: info,
                 ...(isFenced && fenceLength && fenceLength > 3 ? { fenceLength } : {}),
+                ...(isFenced && fenceMarker === '~' ? { fenceMarker } : {}),
             },
             text: value,
         };

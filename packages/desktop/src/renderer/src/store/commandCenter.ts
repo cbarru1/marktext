@@ -18,6 +18,7 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
   const rootCommand = ref<Root>(
     new RootCommand(staticCommands as unknown as CommandDescriptor[]) as Root
   )
+  let latestDescriptionRefresh = 0
 
   function REGISTER_COMMAND(command: Command): void {
     rootCommand.value.subcommands.push(command)
@@ -29,14 +30,22 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
     )
   }
 
-  async function LISTEN_COMMAND_CENTER_BUS(): Promise<void> {
-    rootCommand.value.subcommands = await getCommandsWithDescriptions()
+  async function REFRESH_DESCRIPTIONS(): Promise<void> {
+    const refresh = ++latestDescriptionRefresh
+    const commands = await getCommandsWithDescriptions()
+    if (refresh !== latestDescriptionRefresh) return
+    rootCommand.value.subcommands = commands
     SORT_COMMANDS()
+  }
+
+  async function LISTEN_COMMAND_CENTER_BUS(): Promise<void> {
+    await REFRESH_DESCRIPTIONS()
 
     // Listen for language changes and update command descriptions.
-    bus.on('language-changed', async() => {
-      rootCommand.value.subcommands = await getCommandsWithDescriptions()
-      SORT_COMMANDS()
+    bus.on('language-changed', () => {
+      REFRESH_DESCRIPTIONS().catch((error: unknown) => {
+        log.error('Failed to refresh command descriptions:', error)
+      })
     })
 
     bus.on('cmd::sort-commands', () => {

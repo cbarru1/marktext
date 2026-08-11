@@ -69,9 +69,11 @@ export const t = (key: string, ...args: unknown[]): string => {
 // Cache in-flight translation loads so that concurrent setLanguage() calls
 // don't fire duplicate IPCs for the same locale.
 const inflightLoads = new Map<string, Promise<Record<string, unknown> | undefined>>()
+let latestLanguageRequest = 0
 
 export const setLanguage = async(locale: string): Promise<void> => {
   if (!locale) return
+  const request = ++latestLanguageRequest
   const globalI18n = i18n.global
   if (!globalI18n.availableLocales.includes(locale)) {
     let pending = inflightLoads.get(locale)
@@ -82,13 +84,14 @@ export const setLanguage = async(locale: string): Promise<void> => {
       inflightLoads.set(locale, pending)
     }
     const translation = await pending
-    if (!translation) return // Failed to load locale file
+    if (!translation || request !== latestLanguageRequest) return // Failed or superseded load
 
     if (!globalI18n.availableLocales.includes(locale)) {
       globalI18n.setLocaleMessage(locale, translation)
       console.log(`🌐 Loaded and set new locale: ${locale}`)
     }
   }
+  if (request !== latestLanguageRequest) return
   globalI18n.locale.value = locale
 }
 

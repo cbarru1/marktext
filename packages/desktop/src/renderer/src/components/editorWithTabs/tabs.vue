@@ -7,6 +7,7 @@
       <ul
         ref="tabDropContainer"
         class="tabs-container"
+        role="tablist"
       >
         <li
           v-for="file of tabs"
@@ -14,16 +15,26 @@
           :title="file.pathname"
           :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved }"
           :data-id="file.id"
+          role="tab"
+          v-bind:aria-selected="currentFile?.id === file.id"
+          :tabindex="currentFile?.id === file.id ? 0 : -1"
           @click.stop="selectFile(file)"
           @click.middle="closeTab(file.id)"
           @contextmenu.prevent="handleContextMenu($event, file)"
+          @keydown.enter.prevent="selectFile(file)"
+          @keydown.space.prevent="selectFile(file)"
         >
           <span>{{ file.filename }}</span>
           <span class="unsaved-dot" />
           <el-icon
             class="close-icon"
             :size="12"
+            role="button"
+            tabindex="0"
+            :aria-label="`Close ${file.filename}`"
             @click.stop="removeFileInTab(file)"
+            @keydown.enter.stop.prevent="removeFileInTab(file)"
+            @keydown.space.stop.prevent="removeFileInTab(file)"
           >
             <Close />
           </el-icon>
@@ -32,7 +43,12 @@
     </div>
     <div
       class="new-file"
+      role="button"
+      tabindex="0"
+      aria-label="New file"
       @click.stop="newFile()"
+      @keydown.enter.stop.prevent="newFile()"
+      @keydown.space.stop.prevent="newFile()"
     >
       <el-icon :size="16">
         <Plus />

@@ -21,6 +21,8 @@ const CED_ICONV_ENCODINGS: Record<string, string> = {
 
 // Byte Order Marks to detect endianness and encoding.
 const BOM_ENCODINGS: Record<string, number[]> = {
+  utf32be: [0x00, 0x00, 0xfe, 0xff],
+  utf32le: [0xff, 0xfe, 0x00, 0x00],
   utf8: [0xef, 0xbb, 0xbf],
   utf16be: [0xfe, 0xff],
   utf16le: [0xff, 0xfe]
@@ -74,7 +76,7 @@ export const guessEncoding = (buffer: Buffer, autoGuessEncoding: boolean): Encod
     if (CED_ICONV_ENCODINGS[encoding]) {
       encoding = CED_ICONV_ENCODINGS[encoding]
     } else {
-      encoding = encoding.toLowerCase().replace(/-_/g, '')
+      encoding = encoding.toLowerCase().replace(/[-_]/g, '')
     }
   }
   return { encoding, isBom }

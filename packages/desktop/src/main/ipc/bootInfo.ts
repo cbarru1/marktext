@@ -11,9 +11,7 @@ const ENV_ALLOWLIST = [
   'APPIMAGE',
   'MARKTEXT_VERSION',
   'MARKTEXT_VERSION_STRING',
-  'MARKTEXT_RIPGREP_PATH',
-  'PATH',
-  'HOME'
+  'MARKTEXT_RIPGREP_PATH'
 ]
 
 const pickEnv = (): Record<string, string> => {

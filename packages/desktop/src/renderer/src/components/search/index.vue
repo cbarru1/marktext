@@ -6,7 +6,12 @@
   >
     <div
       class="left-arrow"
+      role="button"
+      tabindex="0"
+      aria-label="Toggle replace"
       @click="toggleSearchType"
+      @keydown.enter.prevent="toggleSearchType"
+      @keydown.space.prevent="toggleSearchType"
     >
       <el-icon
         :size="14"
@@ -36,7 +41,12 @@
               :title="t('search.caseSensitive')"
               class="is-case-sensitive"
               :class="{ active: isCaseSensitive }"
+              role="button"
+              tabindex="0"
+              v-bind:aria-pressed="isCaseSensitive"
               @click.stop="toggleCtrl('isCaseSensitive')"
+              @keydown.enter.stop.prevent="toggleCtrl('isCaseSensitive')"
+              @keydown.space.stop.prevent="toggleCtrl('isCaseSensitive')"
             >
               <FindCaseIcon aria-hidden="true" />
             </span>
@@ -44,7 +54,12 @@
               :title="t('search.wholeWord')"
               class="is-whole-word"
               :class="{ active: isWholeWord }"
+              role="button"
+              tabindex="0"
+              v-bind:aria-pressed="isWholeWord"
               @click.stop="toggleCtrl('isWholeWord')"
+              @keydown.enter.stop.prevent="toggleCtrl('isWholeWord')"
+              @keydown.space.stop.prevent="toggleCtrl('isWholeWord')"
             >
               <FindWordIcon aria-hidden="true" />
             </span>
@@ -52,7 +67,12 @@
               :title="t('search.useRegex')"
               class="is-regex"
               :class="{ active: isRegexp }"
+              role="button"
+              tabindex="0"
+              v-bind:aria-pressed="isRegexp"
               @click.stop="toggleCtrl('isRegexp')"
+              @keydown.enter.stop.prevent="toggleCtrl('isRegexp')"
+              @keydown.space.stop.prevent="toggleCtrl('isRegexp')"
             >
               <FindRegexIcon aria-hidden="true" />
             </span>
@@ -67,6 +87,7 @@
         <div class="button-group">
           <button
             class="button right"
+            aria-label="Previous match"
             @click="find('prev')"
           >
             <el-icon :size="14">
@@ -75,6 +96,7 @@
           </button>
           <button
             class="button"
+            aria-label="Next match"
             @click="find('next')"
           >
             <el-icon :size="14">
@@ -325,7 +347,9 @@ const searchFn = () => {
     // Handle match empty string, no need to search.
     try {
       const SEARCH_REG = new RegExp(searchValue.value)
-      if (searchValue.value && SEARCH_REG.test('')) {
+      const zeroWidthProbe = `${searchValue.value}\nabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-`
+      const match = SEARCH_REG.exec(zeroWidthProbe)
+      if (searchValue.value && (SEARCH_REG.test('') || match?.[0].length === 0)) {
         throw new Error()
       }
       searchErrorMsg.value = ''

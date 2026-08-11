@@ -63,7 +63,7 @@ export class Search {
         }
     }
 
-    private _innerReplace(matches: IMatch[], value: string) {
+    private _innerReplace(matches: IMatch[], value: string | ((match: IMatch) => string)) {
         if (!matches.length)
             return;
 
@@ -83,7 +83,7 @@ export class Search {
             }
 
             tempText += block.text.substring(lastEnd, start);
-            tempText += value;
+            tempText += typeof value === 'function' ? value(match) : value;
             lastEnd = end;
         }
 
@@ -97,16 +97,19 @@ export class Search {
         const value = this._value;
 
         if (matches.length) {
-            if (isRegexp)
-                replaceValue = buildRegexValue(matches[index], replaceValue);
-
             if (isSingle) {
                 // replace one
-                this._innerReplace([matches[index]], replaceValue);
+                const valueForMatch = isRegexp
+                    ? buildRegexValue(matches[index], replaceValue)
+                    : replaceValue;
+                this._innerReplace([matches[index]], valueForMatch);
             }
             else {
                 // replace all
-                this._innerReplace(matches, replaceValue);
+                this._innerReplace(
+                    matches,
+                    isRegexp ? match => buildRegexValue(match, replaceValue) : replaceValue,
+                );
             }
             const highlightIndex = index < matches.length - 1 ? index : index - 1;
 

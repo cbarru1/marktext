@@ -5,7 +5,7 @@ import type {
     Labels,
     Token,
 } from './types';
-import escapeCharactersMap from '../config/escapeCharacter';
+import { decodeEscapeCharacter } from '../config/escapeCharacter';
 import { isLengthEven, union } from '../utils';
 import { beginRules, inlineRules, linkValidateRules, validateRules } from './rules';
 import {
@@ -406,13 +406,14 @@ function tryLink(state: ILexState): boolean {
 
 function tryReferenceLink(state: ILexState): boolean {
     const rLinkTo = state.inlineRules.reference_link.exec(state.src);
+    const normalizedLabel = (rLinkTo?.[3] || rLinkTo?.[1] || '').trim().replace(/\s+/g, ' ').toLowerCase();
     if (
         !(
             rLinkTo
             // CommonMark §6.5: link labels match case-insensitively. The
             // labels Map is populated by `collectReferenceDefinitions` with
             // lowercased keys, so normalize the candidate before lookup.
-            && state.labels.has((rLinkTo[3] || rLinkTo[1]).toLowerCase())
+            && state.labels.has(normalizedLabel)
             && isLengthEven(rLinkTo[2])
             && isLengthEven(rLinkTo[4])
             && lowerPriority(state.src, rLinkTo[0].length, linkValidateRules)
@@ -456,10 +457,11 @@ function tryReferenceLink(state: ILexState): boolean {
 
 function tryReferenceImage(state: ILexState): boolean {
     const rImageTo = state.inlineRules.reference_image.exec(state.src);
+    const normalizedLabel = (rImageTo?.[3] || rImageTo?.[1] || '').trim().replace(/\s+/g, ' ').toLowerCase();
     if (
         !(
             rImageTo
-            && state.labels.has((rImageTo[3] || rImageTo[1]).toLowerCase())
+            && state.labels.has(normalizedLabel)
             && isLengthEven(rImageTo[2])
             && isLengthEven(rImageTo[4])
         )
@@ -933,6 +935,8 @@ export function generator(tokens: Token[], rebuildWrappers = false) {
 // (state/markdownToHtml.ts injects ids from `heading.textContent`). The TOC uses
 // it to show and slug headings by their rendered text instead of raw source
 // (#4811).
+// Each token variant has one small, explicit reader-facing representation.
+// eslint-disable-next-line complexity
 export function tokensToPlainText(tokens: Token[]): string {
     let result = '';
 
@@ -973,7 +977,7 @@ export function tokensToPlainText(tokens: Token[]): string {
                 break;
 
             case 'html_escape':
-                result += escapeCharactersMap[token.escapeCharacter] ?? token.raw;
+                result += decodeEscapeCharacter(token.escapeCharacter);
                 break;
 
             case 'auto_link':

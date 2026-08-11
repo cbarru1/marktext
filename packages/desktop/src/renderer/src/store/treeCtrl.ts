@@ -55,12 +55,15 @@ const makeFileComparator = (sortBy: string, sortOrder: string) =>
 /**
  * Return all sub-directories relative to the root directory.
  */
-const getSubdirectoriesFromRoot = (rootPath: string, pathname: string): string[] => {
+const getSubdirectoriesFromRoot = (rootPath: string, pathname: string): string[] | null => {
   if (!window.path.isAbsolute(pathname)) {
     throw new Error('Invalid path!')
   }
   const relativePath = window.path.relative(rootPath, pathname)
-  return relativePath ? relativePath.split(PATH_SEPARATOR) : []
+  if (!relativePath) return []
+  const subdirectories = relativePath.split(PATH_SEPARATOR)
+  if (subdirectories[0] === '..' || window.path.isAbsolute(relativePath)) return null
+  return subdirectories
 }
 
 /**
@@ -70,6 +73,7 @@ export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy: string = '
   const { pathname, name } = file
   const dirname = window.path.dirname(pathname)
   const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dirname)
+  if (!subDirectories) return
 
   let currentPath = tree.pathname
   let currentFolder: TreeFolder = tree
@@ -130,6 +134,7 @@ export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy: string = '
  */
 export const addDirectory = (tree: TreeFolder, dir: { pathname: string }): void => {
   const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dir.pathname)
+  if (!subDirectories) return
 
   let currentPath = tree.pathname
   let currentSubFolders: TreeFolder[] = tree.folders
@@ -172,6 +177,7 @@ export const updateFileMtime = (
 ): void => {
   const dirname = window.path.dirname(file.pathname)
   const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dirname)
+  if (!subDirectories) return
 
   let currentFolder: TreeFolder = tree
   let currentSubFolders: TreeFolder[] = tree.folders
@@ -219,6 +225,7 @@ export const unlinkFile = (tree: TreeFolder, file: { pathname: string }): void =
   const { pathname } = file
   const dirname = window.path.dirname(pathname)
   const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dirname)
+  if (!subDirectories) return
 
   let currentFolder: TreeFolder = tree
   let currentSubFolders: TreeFolder[] = tree.folders
@@ -241,6 +248,7 @@ export const unlinkFile = (tree: TreeFolder, file: { pathname: string }): void =
 export const unlinkDirectory = (tree: TreeFolder, dir: { pathname: string }): void => {
   const { pathname } = dir
   const subDirectories = getSubdirectoriesFromRoot(tree.pathname, pathname)
+  if (!subDirectories) return
 
   subDirectories.pop()
   let currentFolder: TreeFolder[] = tree.folders

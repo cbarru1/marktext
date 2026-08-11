@@ -157,18 +157,22 @@ class History {
         if (this._stack[source].length === 0)
             return;
 
-        const { operation, selection, rebuild } = this._stack[source].pop()!;
+        const entry = this._stack[source][this._stack[source].length - 1];
+        const { operation, selection, rebuild } = entry;
         const inverseOperation = json1.type.invertWithDoc(
             operation,
             asDoc(this._muya.editor.jsonState.getState()),
         );
 
-        this._stack[dest].push({
+        const destinationEntry: IOperation = {
             operation: inverseOperation as JSONOpList,
             selection: this._selection.getSelection(),
             rebuild,
-        });
+        };
 
+        const previousLastRecorded = this._lastRecorded;
+        this._stack[source].pop();
+        this._stack[dest].push(destinationEntry);
         this._lastRecorded = 0;
         this._ignoreChange = true;
         try {
@@ -176,6 +180,12 @@ class History {
                 this._muya.editor.rebuildContents(operation, selection, 'user');
             else
                 this._muya.editor.updateContents(operation, selection, 'user');
+        }
+        catch (error) {
+            this._stack[dest].pop();
+            this._stack[source].push(entry);
+            this._lastRecorded = previousLastRecorded;
+            throw error;
         }
         finally {
             this._ignoreChange = false;

@@ -357,7 +357,8 @@ export default class ExportMarkdown {
         const { type, lang } = meta;
 
         if (type === 'fenced') {
-            const fence = '`'.repeat(this._codeFenceLength(text, meta.fenceLength));
+            const marker = meta.fenceMarker === '~' || lang.includes('`') ? '~' : '`';
+            const fence = marker.repeat(this._codeFenceLength(text, marker, meta.fenceLength));
             result.push(`${indent}${lang ? `${fence}${lang}\n` : `${fence}\n`}`);
             textList.forEach((text) => {
                 result.push(`${indent}${text}\n`);
@@ -376,11 +377,11 @@ export default class ExportMarkdown {
     // The opening fence must be longer than any all-backtick line in the body
     // (else that line closes the block early), at least as long as the original
     // fence, and never shorter than the markdown minimum of 3.
-    private _codeFenceLength(text: string, stored?: number): number {
+    private _codeFenceLength(text: string, marker: '`' | '~', stored?: number): number {
         let longestInterior = 0;
         for (const line of text.split('\n')) {
             const trimmed = line.trim();
-            if (/^`+$/.test(trimmed))
+            if (trimmed.length > 0 && [...trimmed].every(character => character === marker))
                 longestInterior = Math.max(longestInterior, trimmed.length);
         }
 

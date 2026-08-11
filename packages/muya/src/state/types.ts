@@ -34,6 +34,7 @@ export interface ICodeBlockState {
         // first word — derive via `firstWordOfInfo()`, never assume a single word.
         lang: string;
         fenceLength?: number;
+        fenceMarker?: '`' | '~';
     };
     text: string;
 }

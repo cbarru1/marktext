@@ -419,8 +419,11 @@ class Watcher {
     usePolling: boolean
   ): Promise<boolean> {
     if (type === 'file') {
-      const { _ignoreChangeEvents } = this
       const currentTime = new Date()
+      this._ignoreChangeEvents = this._ignoreChangeEvents.filter(
+        ({ start, duration }) => currentTime.getTime() - start.getTime() < duration
+      )
+      const { _ignoreChangeEvents } = this
       for (let i = 0; i < _ignoreChangeEvents.length; ++i) {
         const { windowId, pathname: pathToIgnore, start, duration } = _ignoreChangeEvents[i]
         if (windowId === winId && pathToIgnore === pathname) {

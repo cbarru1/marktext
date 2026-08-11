@@ -31,7 +31,10 @@ export const writeFile = async(
   if (!pathname) {
     return Promise.reject(new Error('[ERROR] Cannot save file without path.'))
   }
-  pathname = !extension || pathname.endsWith(extension) ? pathname : `${pathname}${extension}`
+  pathname =
+    !extension || pathname.toLowerCase().endsWith(extension.toLowerCase())
+      ? pathname
+      : `${pathname}${extension}`
 
   // write-file-atomic does not create parent directories; recreate a moved or
   // deleted folder first so an (auto)save into it still succeeds (#3509).

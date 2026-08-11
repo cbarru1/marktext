@@ -103,6 +103,24 @@ export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number
         : offset + getOffsetOfParagraph(node.parentNode!, paragraph);
 }
 
+export function getOffsetFromDOMEndpoint(
+    node: Node,
+    nativeOffset: number,
+    paragraph: HTMLElement,
+): number {
+    if (node !== paragraph)
+        return getOffsetOfParagraph(node, paragraph) + nativeOffset;
+
+    let offset = 0;
+    for (const child of Array.from(paragraph.childNodes).slice(0, nativeOffset)) {
+        offset += getTextContent(child, [
+            CLASS_NAMES.MU_MATH_RENDER,
+            CLASS_NAMES.MU_RUBY_RENDER,
+        ]).length;
+    }
+    return offset;
+}
+
 export function getNodeAndOffset(
     node: Node,
     offset: number,

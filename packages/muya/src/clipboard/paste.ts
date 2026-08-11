@@ -585,6 +585,8 @@ interface IPasteData {
 // programmatic clipboard reads via `document.execCommand('paste')`, so the
 // "set a flag → execCommand('paste') → handle the synthetic event" approach no
 // longer fires any paste event at all.
+// Paste is an orchestration boundary for the mutually exclusive clipboard formats.
+// eslint-disable-next-line complexity
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
     const { muya } = clipboard;
     const { bulletListMarker } = muya.options;
@@ -603,6 +605,12 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     const anchorBlock = anchor.block;
 
     if (!anchorBlock)
+        return;
+
+    // Capture the event-time range before file probing and HTML normalization
+    // yield control; focus or selection may move while those promises settle.
+    const cursorAtPaste = anchorBlock.getCursor();
+    if (!cursorAtPaste)
         return;
 
     const { imageFile, pasteType } = data;
@@ -636,7 +644,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (!html && isStandaloneTableHtml(text))
         html = text;
 
-    const cursorBeforeNormalize = anchorBlock.getCursor();
+    const cursorBeforeNormalize = cursorAtPaste;
 
     // Remove crap from HTML such as meta data and styles.
     html = await normalizePastedHTML(html, {
@@ -651,7 +659,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     });
     const copyType = getCopyTextType(html, text, pasteType);
 
-    const { start, end } = anchorBlock.getCursor()!;
+    const { start, end } = cursorAtPaste;
     const { text: content } = anchorBlock;
     const wrapperBlock = anchorBlock.getAnchor();
     const ctx: IPasteContext = {

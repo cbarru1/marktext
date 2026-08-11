@@ -17,7 +17,7 @@ import {
     findContentDOM,
     getLegalOffset,
     getNodeAndOffset,
-    getOffsetOfParagraph,
+    getOffsetFromDOMEndpoint,
 } from './dom';
 import { SelectionCaretType, SelectionDirection, SelectionType } from './types';
 
@@ -29,6 +29,8 @@ function computeDirection(
     isSelectionInSameBlock: boolean,
 ): SelectionDirection {
     if (isSelectionInSameBlock) {
+        if (anchorOffset === focusOffset)
+            return SelectionDirection.NONE;
         return anchorOffset < focusOffset
             ? SelectionDirection.FORWARD
             : SelectionDirection.BACKWARD;
@@ -183,8 +185,8 @@ class TextSelection {
         const anchorPath = anchorBlock.path;
         const focusPath = focusBlock.path;
 
-        const aOffset = getOffsetOfParagraph(anchorNode, anchorDomNode) + anchorOffset;
-        const fOffset = getOffsetOfParagraph(focusNode, focusDomNode) + focusOffset;
+        const aOffset = getOffsetFromDOMEndpoint(anchorNode, anchorOffset, anchorDomNode);
+        const fOffset = getOffsetFromDOMEndpoint(focusNode, focusOffset, focusDomNode);
         const anchor = { offset: aOffset };
         const focus = { offset: fOffset };
 

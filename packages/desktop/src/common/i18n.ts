@@ -14,6 +14,7 @@ let translationsCache: Record<string, Translations> = {}
  * on error; returns null if even the English fallback can't be loaded.
  */
 function loadTranslations(language: string): Translations | null {
+  if (!isLanguageSupported(language)) language = 'en'
   if (translationsCache[language]) {
     return translationsCache[language]
   }

@@ -344,8 +344,9 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       browserWindow.destroy()
     }
 
-    // Quit application on macOS if not windows are opened.
-    if (_windows.size === 0) {
+    // Keep the normal macOS application lifecycle: closing the last window
+    // leaves the app active so a new window can be opened from the dock/menu.
+    if (_windows.size === 0 && process.platform !== 'darwin') {
       app.quit()
     }
     return true

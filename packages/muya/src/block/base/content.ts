@@ -451,6 +451,8 @@ class Content extends TreeNode {
             event.preventDefault();
     }
 
+    // Keyboard navigation necessarily dispatches across the surrounding block topology.
+    // eslint-disable-next-line complexity
     arrowHandler(event: Event) {
         if (!isKeyboardEvent(event))
             return;

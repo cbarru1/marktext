@@ -1,19 +1,24 @@
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import libAssetsPlugin from '@laynezh/vite-plugin-lib-assets';
 import dts from 'vite-plugin-dts';
 import { defineConfig } from 'vitest/config';
 
 import pkg from './package.json';
 
-// eslint-disable-next-line node/prefer-global/process
-const dirname = process.cwd();
+const packageDirectory = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+    server: {
+        fs: {
+            allow: [resolve(packageDirectory, '../..')],
+        },
+    },
     build: {
         target: 'chrome70',
         outDir: 'lib',
         lib: {
-            entry: resolve(dirname, 'src/index.ts'),
+            entry: resolve(packageDirectory, 'src/index.ts'),
             name: pkg.name,
             fileName: format => `${format}/index.js`,
             formats: ['es', 'umd', 'cjs'],

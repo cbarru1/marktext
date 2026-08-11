@@ -10,6 +10,39 @@ interface INormalizePastedHTMLOptions {
 
 export const isOnline = () => navigator.onLine === true;
 
+function isPrivateNetworkUrl(value: string) {
+    let parsed: URL;
+    try {
+        parsed = new URL(value);
+    }
+    catch {
+        return true;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        return true;
+
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (hostname === 'localhost' || hostname.endsWith('.localhost'))
+        return true;
+
+    const octets = hostname.split('.').map(Number);
+    if (octets.length === 4 && octets.every(octet => Number.isInteger(octet) && octet >= 0 && octet <= 255)) {
+        const [first, second] = octets;
+        return first === 0
+            || first === 10
+            || first === 127
+            || (first === 169 && second === 254)
+            || (first === 172 && second >= 16 && second <= 31)
+            || (first === 192 && second === 168);
+    }
+
+    return hostname === '::1'
+        || hostname === '::'
+        || /^f[cd][0-9a-f]{2}:/i.test(hostname)
+        || /^fe[89ab][0-9a-f]:/i.test(hostname);
+}
+
 function expandTableColspans(table: HTMLTableElement) {
     for (const row of Array.from(table.rows)) {
         const cells = Array.from(row.cells);
@@ -34,8 +67,8 @@ function expandTableColspans(table: HTMLTableElement) {
 }
 
 export async function getPageTitle(url: string) {
-    // No need to request the title when it's not url.
-    if (!url.startsWith('http'))
+    // Do not let pasted links probe services on the user's machine or LAN.
+    if (isPrivateNetworkUrl(url))
         return '';
 
     // No need to request the title when off line.

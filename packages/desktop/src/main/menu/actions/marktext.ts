@@ -10,6 +10,7 @@ let win: BrowserWindow | null = null
 autoUpdater.autoDownload = false
 
 autoUpdater.on('error', (error: Error) => {
+  runningUpdate = false
   if (win) {
     // Preserve the JS behavior: it tolerated `null` here; the typed event
     // shape doesn't, but the same defensive code below stays in place.
@@ -45,10 +46,10 @@ autoUpdater.on('update-downloaded', (_event) => {
   if (win) {
     win.webContents.send(
       'mt::UPDATE_DOWNLOADED',
-      'Update downloaded, application will be quit for update...'
+      'Update downloaded. It will be installed when the application exits.'
     )
   }
-  setImmediate(() => autoUpdater.quitAndInstall())
+  runningUpdate = false
 })
 
 ipcMain.on('mt::NEED_UPDATE', (_e, { needUpdate }: { needUpdate: boolean }) => {

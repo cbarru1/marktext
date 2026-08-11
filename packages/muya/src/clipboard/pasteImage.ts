@@ -96,9 +96,14 @@ async function insertImageSrc(
     const placeholderText = insertImageText(anchorBlock, src, id);
 
     let finalSrc = src;
-    const resolved = await imageAction({ src, alt: '', title: '' });
-    if (resolved)
-        finalSrc = resolved;
+    try {
+        const resolved = await imageAction({ src, alt: '', title: '' });
+        if (resolved)
+            finalSrc = resolved;
+    }
+    catch {
+        // Keep the source image when upload/copy persistence fails.
+    }
 
     replacePlaceholderImage(anchorBlock, placeholderText, finalSrc);
 }
@@ -116,8 +121,10 @@ async function resolveImageSrc(
     if (imagePath)
         return imagePath;
 
-    if (imageFile)
-        return readFileAsDataURL(imageFile);
+    if (imageFile) {
+        const dataUrl = await readFileAsDataURL(imageFile);
+        return dataUrl || null;
+    }
 
     return null;
 }
@@ -159,7 +166,13 @@ export async function tryPasteImage(
     anchorBlock: Content,
     imageFile: Nullable<File>,
 ): Promise<boolean> {
-    const src = await resolveImageSrc(clipboard, imageFile);
+    let src: Nullable<string>;
+    try {
+        src = await resolveImageSrc(clipboard, imageFile);
+    }
+    catch {
+        return false;
+    }
     if (src == null)
         return false;
 

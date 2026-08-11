@@ -1,6 +1,7 @@
 import fs from 'fs-extra'
 import { statSync, constants, type Stats } from 'fs'
-import { ipcMain } from 'electron'
+import path from 'path'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { isFile as commonIsFile, isDirectory as commonIsDirectory } from 'common/filesystem'
 
 interface SerializedStat {
@@ -37,35 +38,92 @@ const toBuffer = (data: unknown): unknown => {
   return data
 }
 
+const isTrustedRenderer = (event: IpcMainInvokeEvent): boolean => {
+  const frameUrl = event.senderFrame?.url
+  if (!frameUrl) return false
+
+  try {
+    const url = new URL(frameUrl)
+    if (url.protocol === 'file:') return true
+
+    const developmentUrl = process.env.ELECTRON_RENDERER_URL
+    return !!developmentUrl && url.origin === new URL(developmentUrl).origin
+  } catch {
+    return false
+  }
+}
+
+const isSafeEmptyDirTarget = (target: unknown): target is string => {
+  if (typeof target !== 'string' || !path.isAbsolute(target)) return false
+  const resolvedTarget = path.resolve(target)
+  return resolvedTarget.toLowerCase() !== path.parse(resolvedTarget).root.toLowerCase()
+}
+
+const isWindowsExecutable = (target: string): boolean => {
+  const executableExtensions = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD')
+    .split(';')
+    .map((extension) => extension.trim().toLowerCase())
+    .filter(Boolean)
+  return executableExtensions.includes(path.extname(target).toLowerCase())
+}
+
 export const registerFsHandlers = (): void => {
-  ipcMain.handle('mt::fs::is-file', (_e, p: string) => commonIsFile(p))
-  ipcMain.handle('mt::fs::is-directory', (_e, p: string) => commonIsDirectory(p))
-  ipcMain.handle('mt::fs::empty-dir', (_e, p: string) => fs.emptyDir(p))
-  ipcMain.handle('mt::fs::copy', (_e, src: string, dest: string) => fs.copy(src, dest))
-  ipcMain.handle('mt::fs::ensure-dir', (_e, p: string) => fs.ensureDir(p))
-
-  ipcMain.handle('mt::fs::output-file', (_e, p: string, data: unknown) =>
-    fs.outputFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
+  ipcMain.handle('mt::fs::is-file', (e, p: string) => isTrustedRenderer(e) && commonIsFile(p))
+  ipcMain.handle(
+    'mt::fs::is-directory',
+    (e, p: string) => isTrustedRenderer(e) && commonIsDirectory(p)
   )
-  ipcMain.handle('mt::fs::move', (_e, src: string, dest: string) =>
-    fs.move(src, dest, { overwrite: false })
-  )
-  ipcMain.handle('mt::fs::stat', async(_e, p: string) => serializeStat(await fs.stat(p)))
-
-  ipcMain.handle('mt::fs::write-file', (_e, p: string, data: unknown) =>
-    fs.writeFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
-  )
-  ipcMain.handle('mt::fs::read-file', async(_e, p: string, encoding?: BufferEncoding) => {
-    const buf = await fs.readFile(p, encoding)
-    return buf
+  ipcMain.handle('mt::fs::empty-dir', (e, p: string) => {
+    if (!isTrustedRenderer(e) || !isSafeEmptyDirTarget(p)) return
+    return fs.emptyDir(p)
   })
-  ipcMain.handle('mt::fs::path-exists', (_e, p: string) => fs.pathExists(p))
-  ipcMain.handle('mt::fs::unlink', (_e, p: string) => fs.unlink(p))
-  ipcMain.handle('mt::fs::readdir', (_e, p: string) => fs.readdir(p))
-  ipcMain.handle('mt::fs::is-executable', (_e, p: string) => {
+  ipcMain.handle('mt::fs::copy', (e, src: string, dest: string) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.copy(src, dest)
+  })
+  ipcMain.handle('mt::fs::ensure-dir', (e, p: string) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.ensureDir(p)
+  })
+
+  ipcMain.handle('mt::fs::output-file', (e, p: string, data: unknown) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.outputFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
+  })
+  ipcMain.handle('mt::fs::move', (e, src: string, dest: string) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.move(src, dest, { overwrite: false })
+  })
+  ipcMain.handle('mt::fs::stat', async(e, p: string) => {
+    if (!isTrustedRenderer(e)) return null
+    return serializeStat(await fs.stat(p))
+  })
+
+  ipcMain.handle('mt::fs::write-file', (e, p: string, data: unknown) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.writeFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
+  })
+  ipcMain.handle('mt::fs::read-file', async(e, p: string, encoding?: BufferEncoding) => {
+    if (!isTrustedRenderer(e)) return null
+    return fs.readFile(p, encoding)
+  })
+  ipcMain.handle('mt::fs::path-exists', (e, p: string) => {
+    if (!isTrustedRenderer(e)) return false
+    return fs.pathExists(p)
+  })
+  ipcMain.handle('mt::fs::unlink', (e, p: string) => {
+    if (!isTrustedRenderer(e)) return
+    return fs.unlink(p)
+  })
+  ipcMain.handle('mt::fs::readdir', (e, p: string) => {
+    if (!isTrustedRenderer(e)) return []
+    return fs.readdir(p)
+  })
+  ipcMain.handle('mt::fs::is-executable', (e, p: string) => {
+    if (!isTrustedRenderer(e)) return false
     try {
       const stat = statSync(p)
-      if (process.platform === 'win32') return stat.isFile()
+      if (process.platform === 'win32') return stat.isFile() && isWindowsExecutable(p)
       return (
         stat.isFile() &&
         (stat.mode & (constants.S_IXUSR | constants.S_IXGRP | constants.S_IXOTH)) !== 0

@@ -118,7 +118,8 @@ export class ScrollPage extends Parent {
     }
 
     updateRefLinkAndImage(label: string) {
-        const REG = new RegExp(`\\[${label}\\](?!:)`);
+        const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const REG = new RegExp(`\\[${escapedLabel}\\](?!:)`);
 
         this.breadthFirstTraverse((node) => {
             if (node.isContent() && REG.test(node.text))

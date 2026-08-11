@@ -160,7 +160,7 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
   }
 
   _listenForIpcMain(): void {
-    ipcMain.on('set-image-folder-path', (newPath) => {
+    ipcMain.on('set-image-folder-path', (_event, newPath) => {
       this.setItem('imageFolderPath', newPath)
     })
 

@@ -598,11 +598,12 @@ class EditorWindow extends BaseWindow {
             autoNormalizeLineEndings
           )
             .then((rawDocument) => {
-              if (rawDocument.markdown !== tab.markdown) {
-                // File has changed since it was last opened, if it is not saved, we should NOT override the buffer
-                if (tab.isSaved) {
-                  tab.markdown = rawDocument.markdown
-                }
+              // A saved tab has no editor-only changes to protect, so refresh
+              // the complete disk representation. Updating only Markdown here
+              // leaves stale BOM, encoding, EOL and trailing-newline settings
+              // that can corrupt the file on its next save.
+              if (tab.isSaved) {
+                Object.assign(tab, rawDocument)
               }
 
               if (!this._openedFiles!.includes(tab.pathname)) {
@@ -638,6 +639,12 @@ class EditorWindow extends BaseWindow {
         })
     } catch (e) {
       log.error('Failed to restore editor state:', e)
+      const message = e instanceof Error ? e.message : String(e)
+      browserWindow?.webContents.send('mt::show-notification', {
+        title: 'Failed to restore buffered state',
+        type: 'error',
+        message
+      })
     }
   }
 }

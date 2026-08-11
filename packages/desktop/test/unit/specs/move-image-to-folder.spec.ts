@@ -17,10 +17,11 @@ const win = window as unknown as {
 beforeEach(() => {
   copy.mockClear()
   writeFile.mockClear()
-  win.path = path
+  win.path = path.posix as typeof path
   win.fileUtils = {
     ensureDir: vi.fn(() => Promise.resolve()),
     isImageFile: vi.fn(() => Promise.resolve(true)),
+    readFile: vi.fn(() => Promise.resolve(new Uint8Array([1, 2, 3]))),
     copy,
     writeFile
   }
@@ -34,7 +35,7 @@ describe('moveImageToFolder relative-directory persistence', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'pic.png', { type: 'image/png' })
     const result = await moveImageToFolder(docPath, file, assetsDir, true, docPath)
     expect(result.startsWith('assets/')).toBe(true)
-    expect(path.isAbsolute(result)).toBe(false)
+    expect(path.posix.isAbsolute(result)).toBe(false)
   })
 
   it('returns a relative path for a local path string when isRelative is set', async() => {
@@ -44,7 +45,7 @@ describe('moveImageToFolder relative-directory persistence', () => {
     expect(copy).toHaveBeenCalledTimes(1)
     expect(copy.mock.calls[0][1].startsWith(assetsDir)).toBe(true)
     // ...and the inserted reference must be the portable relative path.
-    expect(path.isAbsolute(result)).toBe(false)
+    expect(path.posix.isAbsolute(result)).toBe(false)
     expect(result.startsWith('assets/')).toBe(true)
   })
 
@@ -56,15 +57,15 @@ describe('moveImageToFolder relative-directory persistence', () => {
     expect(copy.mock.calls[0][1].startsWith(assetsDir)).toBe(true)
     // ...and with isRelative=false the returned reference is the absolute
     // hashed destination path (the second arg passed to copy).
-    expect(path.isAbsolute(result)).toBe(true)
+    expect(path.posix.isAbsolute(result)).toBe(true)
     expect(result).toBe(copy.mock.calls[0][1])
-    expect(result.startsWith(`${assetsDir}${path.sep}`)).toBe(true)
+    expect(result.startsWith(`${assetsDir}${path.posix.sep}`)).toBe(true)
   })
 
   it('short-circuits without copying when the image already lives in outputDir', async() => {
     // The resolved imagePath equals path.join(outputDir, basename) so
     // noHashPath === imagePath and the copy step is skipped.
-    const inPlace = path.join(assetsDir, 'already.png')
+    const inPlace = path.posix.join(assetsDir, 'already.png')
     const result = await moveImageToFolder(docPath, inPlace, assetsDir, false, docPath)
     expect(copy).not.toHaveBeenCalled()
     // The original absolute path is returned unchanged (isRelative=false).
@@ -72,10 +73,10 @@ describe('moveImageToFolder relative-directory persistence', () => {
   })
 
   it('short-circuits to a relative reference when isRelative is set and the image is in outputDir', async() => {
-    const inPlace = path.join(assetsDir, 'already.png')
+    const inPlace = path.posix.join(assetsDir, 'already.png')
     const result = await moveImageToFolder(docPath, inPlace, assetsDir, true, docPath)
     expect(copy).not.toHaveBeenCalled()
-    expect(path.isAbsolute(result)).toBe(false)
+    expect(path.posix.isAbsolute(result)).toBe(false)
     expect(result.startsWith('assets/')).toBe(true)
   })
 
@@ -102,7 +103,7 @@ describe('moveImageToFolder relative-directory persistence', () => {
     expect((writeFile.mock.calls[0] as unknown[])[0] as string).toMatch(/pasted\.png$/)
     expect(((writeFile.mock.calls[0] as unknown[])[0] as string).startsWith(assetsDir)).toBe(true)
     // ...and the inserted reference is the portable relative path.
-    expect(path.isAbsolute(result)).toBe(false)
+    expect(path.posix.isAbsolute(result)).toBe(false)
     expect(result.startsWith('assets/')).toBe(true)
     expect(result.endsWith('pasted.png')).toBe(true)
   })
@@ -111,11 +112,11 @@ describe('moveImageToFolder relative-directory persistence', () => {
     // Mirrors the editor.vue 'path' string branch intent: an absolute local
     // path that already lives in the output dir is neither copied nor uploaded;
     // the absolute reference is preserved unchanged.
-    const local = path.join(assetsDir, 'pic.png')
+    const local = path.posix.join(assetsDir, 'pic.png')
     const result = await moveImageToFolder(docPath, local, assetsDir, false, docPath)
     expect(copy).not.toHaveBeenCalled()
     expect(writeFile).not.toHaveBeenCalled()
     expect(result).toBe(local)
-    expect(path.isAbsolute(result)).toBe(true)
+    expect(path.posix.isAbsolute(result)).toBe(true)
   })
 })

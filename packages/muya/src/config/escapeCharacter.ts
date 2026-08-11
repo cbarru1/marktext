@@ -550,4 +550,19 @@ const escapeCharactersMap: Record<string, string> = escapeCharacters.reduce(
     {},
 );
 
+export function decodeEscapeCharacter(entity: string) {
+    const named = escapeCharactersMap[entity];
+    if (named !== undefined)
+        return named;
+
+    const numeric = /^&#(?:x([0-9a-f]+)|(\d+));$/i.exec(entity);
+    if (!numeric)
+        return entity;
+
+    const codePoint = Number.parseInt(numeric[1] ?? numeric[2], numeric[1] ? 16 : 10);
+    if (codePoint === 0 || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF))
+        return '\uFFFD';
+    return String.fromCodePoint(codePoint);
+}
+
 export default escapeCharactersMap;

@@ -4,11 +4,11 @@ import execAll from 'execall';
 export function matchString(text: string, value: string, options: ISearchOption) {
     const { isCaseSensitive, isWholeWord, isRegexp } = options;
 
-    const SPECIAL_CHAR_REG = /[[\]\\^$.|?*+()/]/g;
+    const SPECIAL_CHAR_REG = /[.*+?^${}()|[\]\\]/g;
 
     let SEARCH_REG = null;
     let regStr = value;
-    let flag = 'g';
+    let flag = 'gu';
 
     if (!isCaseSensitive)
         flag += 'i';
@@ -20,7 +20,7 @@ export function matchString(text: string, value: string, options: ISearchOption)
     }
 
     if (isWholeWord)
-        regStr = `\\b${regStr}\\b`;
+        regStr = `(?<![\\p{L}\\p{N}_])${regStr}(?![\\p{L}\\p{N}_])`;
 
     try {
     // Add try catch expression because not all string can generate a valid RegExp. for example `\`.
@@ -34,17 +34,12 @@ export function matchString(text: string, value: string, options: ISearchOption)
 }
 
 export function buildRegexValue(match: IMatch, value: string) {
-    const groups = value.match(/(?<!\\)\$\d/g);
-
-    if (Array.isArray(groups) && groups.length) {
-        for (const group of groups) {
-            const index = Number.parseInt(group.replace(/^\$/, ''));
-            if (index === 0)
-                value = value.replace(group, match.match);
-            else if (index > 0 && index <= match.subMatches.length)
-                value = value.replace(group, match.subMatches[index - 1]);
-        }
-    }
-
-    return value;
+    return value.replace(/(?<!\\)\$(\d{1,2})/g, (group, digits: string) => {
+        const index = Number.parseInt(digits);
+        if (index === 0)
+            return match.match;
+        if (index <= match.subMatches.length)
+            return match.subMatches[index - 1] ?? '';
+        return group;
+    });
 }

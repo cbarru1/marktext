@@ -28,7 +28,7 @@ const keybindings: Map<string, string> = new Map([
   ['file.quit', 'Ctrl+Q'],
 
   // File > Export submenu
-  ['file.export-file.pdf', 'Ctrl+Alt+E'],
+  ['file.export-file.pdf', ''],
 
   // Edit menu
   ['edit.undo', 'Ctrl+Z'],
@@ -51,19 +51,19 @@ const keybindings: Map<string, string> = new Map([
   ['edit.screenshot', ''], // macOS only
 
   // Paragraph menu
-  ['paragraph.heading-1', 'Ctrl+Alt+1'],
-  ['paragraph.heading-2', 'Ctrl+Alt+2'],
-  ['paragraph.heading-3', 'Ctrl+Alt+3'],
-  ['paragraph.heading-4', 'Ctrl+Alt+4'],
-  ['paragraph.heading-5', 'Ctrl+Alt+5'],
-  ['paragraph.heading-6', 'Ctrl+Alt+6'],
+  ['paragraph.heading-1', ''],
+  ['paragraph.heading-2', ''],
+  ['paragraph.heading-3', ''],
+  ['paragraph.heading-4', ''],
+  ['paragraph.heading-5', ''],
+  ['paragraph.heading-6', ''],
   ['paragraph.upgrade-heading', 'Ctrl+Plus'],
   ['paragraph.degrade-heading', 'Ctrl+-'],
   ['paragraph.table', 'Ctrl+Shift+T'],
   ['paragraph.code-fence', 'Ctrl+Shift+K'],
   ['paragraph.quote-block', 'Ctrl+Shift+Q'],
-  ['paragraph.math-formula', 'Ctrl+Alt+M'],
-  ['paragraph.html-block', 'Ctrl+Alt+H'],
+  ['paragraph.math-formula', ''],
+  ['paragraph.html-block', ''],
   ['paragraph.order-list', 'Ctrl+G'],
   ['paragraph.bullet-list', 'Ctrl+H'],
   ['paragraph.task-list', 'Ctrl+Shift+X'],
@@ -101,7 +101,7 @@ const keybindings: Map<string, string> = new Map([
   ['view.toggle-sidebar', 'Ctrl+J'],
   ['view.toggle-toc', 'Ctrl+K'],
   ['view.toggle-tabbar', 'Ctrl+Shift+B'],
-  ['view.toggle-dev-tools', 'Ctrl+Alt+I'],
+  ['view.toggle-dev-tools', ''],
   ['view.dev-reload', 'Ctrl+F5'],
   ['view.reload-images', 'F5'],
 

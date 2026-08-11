@@ -18,14 +18,14 @@ const keybindings: Map<string, string> = new Map([
   ['file.save-as', 'Ctrl+Shift+S'],
   ['file.move-file', ''],
   ['file.rename-file', ''],
-  ['file.print', 'Ctrl+P'],
+  ['file.print', ''],
   ['file.preferences', 'Ctrl+,'],
   ['file.close-tab', 'Ctrl+W'],
   ['file.close-window', 'Ctrl+Shift+W'],
   ['file.quit', 'Ctrl+Q'],
 
   // File > Export submenu
-  ['file.export-file.pdf', 'Ctrl+Alt+E'],
+  ['file.export-file.pdf', ''],
 
   // Edit menu
   ['edit.undo', 'Ctrl+Z'],
@@ -37,7 +37,7 @@ const keybindings: Map<string, string> = new Map([
   ['edit.copy-as-html', ''],
   ['edit.paste-as-plaintext', 'Ctrl+Shift+V'],
   ['edit.select-all', 'Ctrl+A'],
-  ['edit.duplicate', 'Ctrl+Alt+D'],
+  ['edit.duplicate', ''],
   ['edit.create-paragraph', 'Ctrl+Shift+N'],
   ['edit.delete-paragraph', 'Ctrl+Shift+D'],
   ['edit.find', 'Ctrl+F'],
@@ -61,15 +61,15 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.table', 'Ctrl+Shift+T'],
   ['paragraph.code-fence', 'Ctrl+Shift+K'],
   ['paragraph.quote-block', 'Ctrl+Shift+Q'],
-  ['paragraph.math-formula', 'Ctrl+Alt+N'],
-  ['paragraph.html-block', 'Ctrl+Alt+H'],
+  ['paragraph.math-formula', ''],
+  ['paragraph.html-block', ''],
   ['paragraph.order-list', 'Ctrl+G'],
   ['paragraph.bullet-list', 'Ctrl+H'],
-  ['paragraph.task-list', 'Ctrl+Alt+X'],
-  ['paragraph.loose-list-item', 'Ctrl+Alt+L'],
+  ['paragraph.task-list', ''],
+  ['paragraph.loose-list-item', ''],
   ['paragraph.paragraph', 'Ctrl+Shift+0'],
   ['paragraph.horizontal-line', 'Ctrl+Shift+U'],
-  ['paragraph.front-matter', 'Ctrl+Alt+Y'],
+  ['paragraph.front-matter', ''],
 
   // Format menu
   ['format.strong', 'Ctrl+B'],
@@ -100,7 +100,7 @@ const keybindings: Map<string, string> = new Map([
   ['view.toggle-sidebar', 'Ctrl+J'],
   ['view.toggle-toc', 'Ctrl+K'],
   ['view.toggle-tabbar', 'Ctrl+Shift+B'],
-  ['view.toggle-dev-tools', 'Ctrl+Alt+I'],
+  ['view.toggle-dev-tools', ''],
   ['view.dev-reload', 'Ctrl+F5'],
   ['view.reload-images', 'F5'],
 

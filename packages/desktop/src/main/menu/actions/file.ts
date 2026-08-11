@@ -64,7 +64,17 @@ const getPdfPageOptions = (options?: PageOptions): Record<string, unknown> => {
   }
 
   const { pageSize, pageSizeWidth, pageSizeHeight, isLandscape } = options
-  if (pageSize === 'custom' && pageSizeWidth && pageSizeHeight) {
+  if (pageSize === 'custom') {
+    if (
+      typeof pageSizeWidth !== 'number' ||
+      typeof pageSizeHeight !== 'number' ||
+      !Number.isFinite(pageSizeWidth) ||
+      !Number.isFinite(pageSizeHeight) ||
+      pageSizeWidth <= 0 ||
+      pageSizeHeight <= 0
+    ) {
+      throw new TypeError('Custom PDF dimensions must be positive finite numbers.')
+    }
     return {
       // Note: mm to microns
       pageSize: { height: pageSizeHeight * 1000, width: pageSizeWidth * 1000 },
@@ -161,7 +171,8 @@ const handleResponseForSave = async(
   pathname: string | undefined,
   markdown: string,
   options: UnsavedFile['options'],
-  defaultPath?: string
+  defaultPath?: string,
+  rejectOnFailure = false
 ): Promise<string | void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
@@ -221,6 +232,9 @@ const handleResponseForSave = async(
       log.error('Error while saving:', err)
       const msg = err instanceof Error ? err.message : String(err)
       win.webContents.send('mt::tab-save-failure', id, msg)
+      if (rejectOnFailure) {
+        throw err
+      }
     })
 }
 
@@ -319,7 +333,8 @@ ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[]) => {
           file.pathname,
           file.markdown,
           file.options,
-          file.defaultPath
+          file.defaultPath,
+          true
         )
       )
     )
@@ -425,7 +440,8 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
           file.pathname,
           file.markdown,
           file.options,
-          file.defaultPath
+          file.defaultPath,
+          true
         )
       )
     )
@@ -473,7 +489,12 @@ ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
     }
 
     // Try to import the file
-    if (PANDOC_EXTENSIONS.some((ext: string) => file.endsWith(ext))) {
+    const fileExtension = path.extname(file).slice(1).toLowerCase()
+    if (
+      PANDOC_EXTENSIONS.some(
+        (ext: string) => ext.replace(/^\./, '').toLowerCase() === fileExtension
+      )
+    ) {
       const existsPandoc = pandoc.exists()
       if (!existsPandoc) {
         noticePandocNotFound(win)
@@ -607,7 +628,7 @@ ipcMain.on('mt::format-link-click', async(e, { data, dirname }: FormatLinkPayloa
     }
   }
 
-  if (URL_REG.test(urlCandidate)) {
+  if (URL_REG.test(urlCandidate) || /^mailto:/i.test(urlCandidate)) {
     shell.openExternal(urlCandidate)
     return
   } else if (/^[a-z0-9]+:\/\//i.test(urlCandidate)) {
@@ -615,14 +636,20 @@ ipcMain.on('mt::format-link-click', async(e, { data, dirname }: FormatLinkPayloa
     return
   }
 
-  let pathname = urlCandidate
-  if (dirname && !path.isAbsolute(urlCandidate)) {
-    pathname = path.join(dirname, urlCandidate)
+  const localPathCandidate = urlCandidate.split('#', 1)[0] ?? ''
+  let pathname = localPathCandidate
+  if (dirname && !path.isAbsolute(localPathCandidate)) {
+    pathname = path.join(dirname, localPathCandidate)
   }
 
   if (pathname) {
     // decodeURIComponent() CommonMark #503, allow percent encoded path names to open files. https://github.com/marktext/marktext/issues/57
-    pathname = path.normalize(decodeURIComponent(pathname))
+    try {
+      pathname = decodeURIComponent(pathname)
+    } catch {
+      // A literal percent sign is valid in a local filename.
+    }
+    pathname = path.normalize(pathname)
     if (isMarkdownFile(pathname)) {
       const innerWin = BrowserWindow.fromWebContents(e.sender)
       if (innerWin) {

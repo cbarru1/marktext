@@ -13,6 +13,60 @@ import schema from './schema.json'
 
 const PREFERENCES_FILE_NAME = 'preferences'
 
+interface PreferenceRule {
+  type?: 'array' | 'boolean' | 'number' | 'string'
+  enum?: unknown[]
+  minimum?: number
+  maximum?: number
+  pattern?: string
+  items?: { type?: 'boolean' | 'number' | 'string' }
+}
+
+const preferenceRules = schema as Record<string, PreferenceRule>
+
+const hasExpectedType = (
+  value: unknown,
+  expectedType: NonNullable<PreferenceRule['type']>
+): boolean => {
+  switch (expectedType) {
+    case 'array':
+      return Array.isArray(value)
+    case 'boolean':
+      return typeof value === 'boolean'
+    case 'number':
+      return typeof value === 'number'
+    case 'string':
+      return typeof value === 'string'
+  }
+}
+
+const assertPreferenceValue = (key: string, value: unknown): void => {
+  const rule = preferenceRules[key]
+  if (!rule) throw new TypeError(`Unknown preference: ${key}`)
+
+  const typeMatches = !rule.type || hasExpectedType(value, rule.type)
+  if (!typeMatches) throw new TypeError(`Invalid value for preference: ${key}`)
+  if (rule.enum && !rule.enum.includes(value)) {
+    throw new TypeError(`Invalid value for preference: ${key}`)
+  }
+  if (typeof value === 'number') {
+    if (rule.minimum !== undefined && value < rule.minimum) {
+      throw new TypeError(`Preference ${key} must be at least ${rule.minimum}`)
+    }
+    if (rule.maximum !== undefined && value > rule.maximum) {
+      throw new TypeError(`Preference ${key} must be at most ${rule.maximum}`)
+    }
+  }
+  if (typeof value === 'string' && rule.pattern && !new RegExp(rule.pattern).test(value)) {
+    throw new TypeError(`Invalid value for preference: ${key}`)
+  }
+  if (Array.isArray(value) && rule.items?.type) {
+    if (value.some((item) => !hasExpectedType(item, rule.items!.type!))) {
+      throw new TypeError(`Invalid value for preference: ${key}`)
+    }
+  }
+}
+
 // The Preference class extends EventEmitter but does not currently emit any
 // events itself — keep the event map empty until concrete events are added.
 type PreferenceEvents = Record<string, unknown[]>
@@ -152,6 +206,9 @@ class Preference extends TypedEmitter<PreferenceEvents> {
       return
     }
 
+    Object.entries(settings).forEach(([key, value]) => {
+      assertPreferenceValue(key, value)
+    })
     Object.keys(settings).forEach((key) => {
       this.setItem(key, settings[key])
     })
@@ -209,6 +266,11 @@ class Preference extends TypedEmitter<PreferenceEvents> {
       if (isLanguageSupported(systemLocale)) {
         log.info(`Using system language: ${systemLocale}`)
         return systemLocale
+      }
+
+      const normalizedLocale = systemLocale.toLowerCase()
+      if (['zh-hk', 'zh-mo', 'zh-hant'].includes(normalizedLocale)) {
+        return 'zh-TW'
       }
 
       // Attempt to match the primary part of the language (e.g. zh)

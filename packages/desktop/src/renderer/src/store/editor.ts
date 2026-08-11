@@ -145,6 +145,45 @@ export interface EditorState {
 }
 
 const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const closeTransactions = new WeakSet<object>()
+
+interface PendingSaveSnapshot {
+  historyId?: number
+  markdown: string
+}
+
+const pendingSaves = new WeakMap<IFileState, PendingSaveSnapshot[]>()
+const savedMarkdownByTab = new WeakMap<IFileState, string>()
+
+const getCurrentHistoryId = (tab: IFileState): number | undefined => {
+  if (!tab.history) return undefined
+  const { lastEditIndex, stack } = tab.history
+  if (typeof lastEditIndex !== 'number' || lastEditIndex < 0 || lastEditIndex >= stack.length) {
+    return undefined
+  }
+  const id = stack[lastEditIndex]?.id
+  return typeof id === 'number' ? id : undefined
+}
+
+const recordPendingSave = (tab: IFileState, markdown: string): void => {
+  const saves = pendingSaves.get(tab) ?? []
+  saves.push({ historyId: getCurrentHistoryId(tab), markdown })
+  pendingSaves.set(tab, saves)
+}
+
+const takePendingSave = (tab: IFileState): PendingSaveSnapshot | undefined => {
+  const saves = pendingSaves.get(tab)
+  const save = saves?.shift()
+  if (!saves?.length) pendingSaves.delete(tab)
+  return save
+}
+
+const acknowledgeSave = (tab: IFileState, save: PendingSaveSnapshot): void => {
+  if (save.historyId !== undefined) tab.lastSavedHistoryId = save.historyId
+  savedMarkdownByTab.set(tab, save.markdown)
+  tab.isSaved =
+    tab.markdown === save.markdown && getCurrentHistoryId(tab) === save.historyId
+}
 
 export const useEditorStore = defineStore('editor', {
   state: (): EditorState => ({
@@ -186,7 +225,8 @@ export const useEditorStore = defineStore('editor', {
       const currentFileId = bufferedEditorState.currentFileId
         ? oldIdToNewId[bufferedEditorState.currentFileId]
         : undefined
-      const currentFile: IFileState | null = tabs.find((tab) => tab.id === currentFileId) ?? null
+      const currentFile: IFileState | null =
+        tabs.find((tab) => tab.id === currentFileId) ?? tabs[0] ?? null
 
       const projectStore = useProjectStore()
       const layoutStore = useLayoutStore()
@@ -406,7 +446,13 @@ export const useEditorStore = defineStore('editor', {
     FORMAT_LINK_CLICK({ data, dirname }: FormatLinkClickPayload): void {
       // Check if the link starts with a #, that is a local anchor link.
       if (data.href && data.href[0] === '#') {
-        const anchorSlug = data.href.substring(1)
+        const encodedAnchor = data.href.substring(1)
+        let anchorSlug = encodedAnchor
+        try {
+          anchorSlug = decodeURIComponent(encodedAnchor)
+        } catch {
+          // Keep malformed legacy anchors navigable as their literal id.
+        }
         if (!anchorSlug) return
 
         // Find the block with the anchor slug from the TOC
@@ -517,6 +563,7 @@ export const useEditorStore = defineStore('editor', {
       const options = getOptionsFromState(this.currentFile)
       const defaultPath = getRootFolderFromState(projectStore)
       if (id) {
+        recordPendingSave(this.currentFile, markdown)
         window.electron.ipcRenderer.send(
           'mt::response-file-save',
           id,
@@ -548,6 +595,7 @@ export const useEditorStore = defineStore('editor', {
       const defaultPath = getRootFolderFromState(projectStore)
 
       if (id) {
+        recordPendingSave(this.currentFile, markdown)
         window.electron.ipcRenderer.send(
           'mt::response-file-save-as',
           id,
@@ -591,11 +639,22 @@ export const useEditorStore = defineStore('editor', {
 
         // SET_PATHNAME
         const { filename } = fileInfo
+        const previousPathname = tab.pathname
+        const pendingSave = takePendingSave(tab)
         if (id === this.currentFile?.id && pathname) {
           window.DIRNAME = window.path.dirname(pathname)
         }
         if (tab) {
-          Object.assign(tab, { filename, pathname, isSaved: true })
+          Object.assign(tab, { filename, pathname })
+          if (pendingSave) {
+            acknowledgeSave(tab, pendingSave)
+          } else if (!previousPathname) {
+            const currentSave = {
+              historyId: getCurrentHistoryId(tab),
+              markdown: tab.markdown
+            }
+            acknowledgeSave(tab, currentSave)
+          }
           debouncedSendBufferedState()
         }
       })
@@ -603,18 +662,11 @@ export const useEditorStore = defineStore('editor', {
       window.electron.ipcRenderer.on('mt::tab-saved', (_, tabId) => {
         const tab = this.tabs.find((f) => f.id === tabId)
         if (tab) {
-          const lastEditIndex = tab.history.lastEditIndex
-          if (
-            typeof lastEditIndex === 'number' &&
-            lastEditIndex >= 0 &&
-            lastEditIndex < tab.history.stack.length
-          ) {
-            const entry = tab.history.stack[lastEditIndex]
-            if (entry && typeof entry.id === 'number') {
-              tab.lastSavedHistoryId = entry.id
-            }
+          const save = takePendingSave(tab) ?? {
+            historyId: getCurrentHistoryId(tab),
+            markdown: tab.markdown
           }
-          tab.isSaved = true
+          acknowledgeSave(tab, save)
           debouncedSendBufferedState()
         }
       })
@@ -631,6 +683,7 @@ export const useEditorStore = defineStore('editor', {
           })
           return
         }
+        takePendingSave(tab)
 
         tab.isSaved = false
         this.pushTabNotification({
@@ -645,34 +698,47 @@ export const useEditorStore = defineStore('editor', {
     LISTEN_FOR_CLOSE(): void {
       const projectStore = useProjectStore()
       const preferencesStore = usePreferencesStore()
-      window.electron.ipcRenderer.on('mt::ask-for-close', () => {
-        sendBufferedState()
-          .catch((err) => {
-            console.error('Failed to update buffered state before closing', err)
-          })
-          .then(() => {
-            const unsavedFiles = this.tabs
-              .filter((file) => !file.isSaved)
-              .map((file) => {
-                const { id, filename, pathname, markdown } = file
-                const options = getOptionsFromState(file)
-                return {
-                  id,
-                  filename,
-                  pathname,
-                  markdown,
-                  options,
-                  defaultPath: getRootFolderFromState(projectStore)
-                }
-              })
+      window.electron.ipcRenderer.on('mt::ask-for-close', async() => {
+        if (closeTransactions.has(this)) return
+        closeTransactions.add(this)
 
-            if (unsavedFiles.length && preferencesStore.startUpAction !== 'restoreAll') {
-              // Ignore unsaved files when user has chosen to restore all on startup, as they will be restored anyway.
-              window.electron.ipcRenderer.send('mt::close-window-confirm', deepClone(unsavedFiles))
-            } else {
-              window.electron.ipcRenderer.send('mt::close-window')
-            }
-          })
+        try {
+          // Commit any editor update that has not reached the store before
+          // taking the recovery snapshot or deciding whether files are dirty.
+          bus.emit('flush-active-editor')
+
+          let recoverySnapshotSaved = false
+          try {
+            recoverySnapshotSaved = (await sendBufferedState()) !== false
+          } catch (err) {
+            console.error('Failed to update buffered state before closing', err)
+          }
+
+          const unsavedFiles = this.tabs
+            .filter((file) => !file.isSaved)
+            .map((file) => {
+              const { id, filename, pathname, markdown } = file
+              const options = getOptionsFromState(file)
+              return {
+                id,
+                filename,
+                pathname,
+                markdown,
+                options,
+                defaultPath: getRootFolderFromState(projectStore)
+              }
+            })
+
+          const canRecoverWithoutPrompt =
+            preferencesStore.startUpAction === 'restoreAll' && recoverySnapshotSaved
+          if (unsavedFiles.length && !canRecoverWithoutPrompt) {
+            window.electron.ipcRenderer.send('mt::close-window-confirm', deepClone(unsavedFiles))
+          } else {
+            window.electron.ipcRenderer.send('mt::close-window')
+          }
+        } finally {
+          closeTransactions.delete(this)
+        }
       })
     },
 
@@ -710,6 +776,10 @@ export const useEditorStore = defineStore('editor', {
           this.CLOSE_TABS(tabs.map((f) => f.id))
         }
       } else {
+        unsavedFiles.forEach((file) => {
+          const tab = tabs.find((candidate) => candidate.id === file.id)
+          if (tab) recordPendingSave(tab, file.markdown)
+        })
         window.electron.ipcRenderer.send('mt::save-tabs', deepClone(unsavedFiles))
       }
     },
@@ -724,6 +794,7 @@ export const useEditorStore = defineStore('editor', {
       if (!id) return
       if (!pathname) {
         // if current file is a newly created file, just save it!
+        recordPendingSave(this.currentFile, markdown)
         window.electron.ipcRenderer.send(
           'mt::response-file-save',
           id,
@@ -767,6 +838,7 @@ export const useEditorStore = defineStore('editor', {
       if (!id) return
       if (!pathname) {
         // if current file is a newly created file, just save it!
+        recordPendingSave(this.currentFile, markdown)
         window.electron.ipcRenderer.send(
           'mt::response-file-save',
           id,
@@ -796,22 +868,29 @@ export const useEditorStore = defineStore('editor', {
       }
     },
 
-    /**
-     * Update the pathname/filename of any tab whose pathname matches `src`.
-     * Invoked from the sidebar rename flow (project.ts:RENAME_IN_SIDEBAR).
-     */
+    /** Update tabs at or below a path renamed or moved in the sidebar. */
     RENAME_IF_NEEDED({ src, dest }: { src: string; dest: string }): void {
+      const previousCurrentPathname = this.currentFile?.pathname
       this.tabs.forEach((tab) => {
-        if (tab.pathname === src) {
-          tab.pathname = dest
-          tab.filename = window.path.basename(dest)
-        }
+        if (!tab.pathname) return
+        const relativePath = window.fileUtils.isSamePathSync(src, tab.pathname)
+          ? ''
+          : window.path.relative(src, tab.pathname)
+        const firstSegment = relativePath.split(window.path.sep)[0]
+        const isMatch =
+          !relativePath || (firstSegment !== '..' && !window.path.isAbsolute(relativePath))
+        if (!isMatch) return
+        tab.pathname = relativePath ? window.path.join(dest, relativePath) : dest
+        tab.filename = window.path.basename(tab.pathname)
       })
       // Keep DIRNAME in sync when the active tab is the one being renamed,
       // so link resolution / dirname-based lookups don't keep using the old
       // folder until the user switches tabs.
-      if (this.currentFile != null && this.currentFile.pathname === dest) {
-        window.DIRNAME = window.path.dirname(dest)
+      if (
+        this.currentFile?.pathname &&
+        this.currentFile.pathname !== previousCurrentPathname
+      ) {
+        window.DIRNAME = window.path.dirname(this.currentFile.pathname)
       }
       debouncedSendBufferedState()
     },
@@ -959,6 +1038,10 @@ export const useEditorStore = defineStore('editor', {
       const target = file ?? this.currentFile
       if (target === null) return
 
+      if (target.id === this.currentFile?.id) {
+        this.flushActiveEditor()
+      }
+
       if (target.isSaved) {
         this.FORCE_CLOSE_TAB(target)
       } else {
@@ -1083,7 +1166,12 @@ export const useEditorStore = defineStore('editor', {
     CLOSE_TABS(tabIdList: string[]): void {
       if (!tabIdList || tabIdList.length === 0) return
 
-      let tabIndex = 0
+      const closingIds = new Set(tabIdList)
+      const currentIndex = this.tabs.findIndex((tab) => tab.id === this.currentFile?.id)
+      const fallbackTabId = closingIds.has(this.currentFile?.id ?? '')
+        ? this.tabs.slice(currentIndex + 1).find((tab) => !closingIds.has(tab.id))?.id ??
+          this.tabs.slice(0, currentIndex).reverse().find((tab) => !closingIds.has(tab.id))?.id
+        : undefined
       tabIdList.forEach((id) => {
         const index = this.tabs.findIndex((f) => f.id === id)
         if (index === -1) return
@@ -1099,9 +1187,6 @@ export const useEditorStore = defineStore('editor', {
         if (this.currentFile?.id === id) {
           this.currentFile = null
           window.DIRNAME = ''
-          if (tabIdList.length === 1) {
-            tabIndex = index
-          }
         }
       })
 
@@ -1109,7 +1194,7 @@ export const useEditorStore = defineStore('editor', {
 
       if (this.currentFile == null && this.tabs.length > 0) {
         this.currentFile =
-          this.tabs[tabIndex] ?? this.tabs[tabIndex - 1] ?? this.tabs[0] ?? null
+          this.tabs.find((tab) => tab.id === fallbackTabId) ?? this.tabs[0] ?? null
         if (this.currentFile && typeof this.currentFile.markdown === 'string') {
           const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor } =
             this.currentFile
@@ -1206,7 +1291,9 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      const nextTabIndex = tabs.findIndex((t) => t.pathname === filePath)
+      const nextTabIndex = tabs.findIndex((t) =>
+        window.fileUtils.isSamePathSync(t.pathname, filePath)
+      )
       if (nextTabIndex === -1) {
         console.error('Cannot find tab with pathname:', filePath)
         return
@@ -1216,15 +1303,9 @@ export const useEditorStore = defineStore('editor', {
     },
 
     SWITCH_TAB_BY_INDEX(nextTabIndex: number): void {
-      const { tabs, currentFile } = this
+      const { tabs } = this
       if (nextTabIndex < 0 || nextTabIndex >= tabs.length) {
         console.warn('Invalid tab index:', nextTabIndex)
-        return
-      }
-
-      const currentIndex = tabs.findIndex((t) => t.id === currentFile?.id)
-      if (currentIndex === -1) {
-        console.error('Cannot find current tab index.')
         return
       }
 
@@ -1414,6 +1495,11 @@ export const useEditorStore = defineStore('editor', {
 
       const { filename, pathname, markdown: oldMarkdown, trimTrailingNewline } = tab
 
+      if (tab.isSaved) {
+        savedMarkdownByTab.set(tab, oldMarkdown)
+      }
+      const savedMarkdown = savedMarkdownByTab.get(tab)
+
       markdown = adjustTrailingNewlines(markdown, trimTrailingNewline)
       tab.markdown = markdown
 
@@ -1447,7 +1533,12 @@ export const useEditorStore = defineStore('editor', {
         (lastEditIndex === -1 &&
           tab.lastSavedHistoryId !== -1 &&
           tab.lastSavedHistoryId !== tab.history.lastInitIndex) // Edge Case: Undo to original content (lastEditIndex === -1) after saving means we cant use the lastEditIndex. Compare it against the lastInitIndex instead.
-      const isDirty = history === undefined ? markdown !== oldMarkdown : historyMarksDirty
+      const isDirty = history === undefined
+        ? savedMarkdown === undefined || markdown !== savedMarkdown
+        : historyMarksDirty ||
+          (trimTrailingNewline === 3 &&
+            savedMarkdown !== undefined &&
+            markdown !== savedMarkdown)
       if (isDirty) {
         tab.isSaved = false
         if (pathname && autoSave) {
@@ -1460,14 +1551,14 @@ export const useEditorStore = defineStore('editor', {
             options
           })
         }
-      } else if (history !== undefined && tab.lastSavedHistoryId !== -1) {
+      } else if (tab.lastSavedHistoryId !== -1) {
         // Check here is to prevent it from overriding a restored .isSaved state
         tab.isSaved = true // An undo can trigger this
       }
       debouncedSendBufferedState()
     },
 
-    HANDLE_AUTO_SAVE({ id, filename, pathname, markdown, options }: AutoSavePayload): void {
+    HANDLE_AUTO_SAVE({ id, pathname, markdown, options }: AutoSavePayload): void {
       if (!id || !pathname) {
         throw new Error('HANDLE_AUTO_SAVE: Invalid tab.')
       }
@@ -1486,13 +1577,14 @@ export const useEditorStore = defineStore('editor', {
         autoSaveTimers.delete(id)
 
         const tab = this.tabs.find((t) => t.id === id)
-        if (tab && !tab.isSaved) {
+        if (tab && !tab.isSaved && tab.pathname) {
           const defaultPath = getRootFolderFromState(projectStore)
+          recordPendingSave(tab, markdown)
           window.electron.ipcRenderer.send(
             'mt::response-file-save',
             id,
-            filename,
-            pathname,
+            tab.filename,
+            tab.pathname,
             markdown,
             deepClone(options),
             defaultPath
@@ -1504,7 +1596,11 @@ export const useEditorStore = defineStore('editor', {
 
     SELECTION_CHANGE(changes: SelectionChange): void {
       const { start, end } = changes
-      if (this.currentFile && start.key === end.key && start.block?.text) {
+      if (
+        this.currentFile &&
+        start.key === end.key &&
+        typeof start.block?.text === 'string'
+      ) {
         const value = start.block.text.substring(start.offset, end.offset)
         this.currentFile.searchMatches = {
           matches: [],
@@ -1607,7 +1703,6 @@ export const useEditorStore = defineStore('editor', {
       if (lineEnding !== oldLineEnding) {
         this.currentFile.lineEnding = lineEnding
         this.currentFile.adjustLineEndingOnSave = lineEnding !== 'lf'
-        this.currentFile.isSaved = true
         this.UPDATE_LINE_ENDING_MENU()
         debouncedSendBufferedState()
       }
@@ -1629,7 +1724,6 @@ export const useEditorStore = defineStore('editor', {
         if (encoding !== encodingName) {
           this.currentFile.encoding.encoding = encodingName as string
           this.currentFile.encoding.isBom = false
-          this.currentFile.isSaved = true
           debouncedSendBufferedState()
         }
       })
@@ -1641,7 +1735,6 @@ export const useEditorStore = defineStore('editor', {
         const { trimTrailingNewline } = this.currentFile
         if (trimTrailingNewline !== value) {
           this.currentFile.trimTrailingNewline = value as number
-          this.currentFile.isSaved = true
           debouncedSendBufferedState()
         }
       })
@@ -1846,7 +1939,7 @@ const adjustTrailingNewlines = (
  * @param {string} text The text to trim.
  */
 const trimTrailingNewlines = (text: string): string => {
-  return text.replace(/[\r?\n]+$/, '')
+  return text.replace(/[\r\n]+$/, '')
 }
 
 interface ApplicationMenuState {

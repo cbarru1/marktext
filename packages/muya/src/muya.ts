@@ -1042,9 +1042,7 @@ export class Muya {
             return;
 
         if (anchorBlock === focusBlock || focusBlock == null) {
-            const begin = Math.min(anchor.offset, focus.offset);
-            const last = Math.max(anchor.offset, focus.offset);
-            anchorBlock.setCursor(begin, last, true);
+            anchorBlock.setCursor(anchor.offset, focus.offset, true);
             return;
         }
 

@@ -20,6 +20,14 @@ const normalizeProjectRoot = (pathname: string | null | undefined): string => {
   return pathname ? window.path.normalize(pathname) : ''
 }
 
+const isWithinProject = (rootPath: string, pathname: string | undefined): boolean => {
+  if (!pathname || !window.path.isAbsolute(pathname)) return false
+  const relativePath = window.path.relative(rootPath, pathname)
+  if (!relativePath) return true
+  const firstSegment = relativePath.split(PATH_SEPARATOR)[0]
+  return firstSegment !== '..' && !window.path.isAbsolute(relativePath)
+}
+
 const createProjectRoot = (pathname: string): ProjectTree | null => {
   const normalizedPathname = normalizeProjectRoot(pathname)
   if (!normalizedPathname) return null
@@ -116,7 +124,9 @@ export const useProjectStore = defineStore('project', () => {
 
     // Process pending events that arrived before projectTree was initialized.
     for (const event of pendingTreeEvents.value) {
-      _processTreeEvent(event.type, event.change)
+      if (isWithinProject(tree.pathname, event.change?.pathname)) {
+        _processTreeEvent(event.type, event.change)
+      }
     }
     pendingTreeEvents.value = []
 
@@ -160,11 +170,13 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function _processTreeEvent(type: string, change: TreeChange): void {
+    const tree = projectTree.value
+    if (!tree || !isWithinProject(tree.pathname, change?.pathname)) return
     const editorStore = useEditorStore()
     switch (type) {
       case 'add': {
         const { pathname, data, isMarkdown } = change
-        addFile(projectTree.value!, change as Parameters<typeof addFile>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
+        addFile(tree, change as Parameters<typeof addFile>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
         if (isMarkdown && newFileNameCache.value && pathname === newFileNameCache.value) {
           const fileState = getFileStateFromData(data as Record<string, unknown>)
           editorStore.UPDATE_CURRENT_FILE(fileState)
@@ -173,18 +185,18 @@ export const useProjectStore = defineStore('project', () => {
         break
       }
       case 'unlink':
-        unlinkFile(projectTree.value!, change)
+        unlinkFile(tree, change)
         editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
         break
       case 'addDir':
-        addDirectory(projectTree.value!, change)
+        addDirectory(tree, change)
         break
       case 'unlinkDir':
-        unlinkDirectory(projectTree.value!, change)
+        unlinkDirectory(tree, change)
         break
       case 'change':
         if (change?.mtimeMs !== undefined) {
-          updateFileMtime(projectTree.value!, change as Parameters<typeof updateFileMtime>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
+          updateFileMtime(tree, change as Parameters<typeof updateFileMtime>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
         }
         break
       default:
@@ -209,6 +221,7 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function LISTEN_FOR_SIDEBAR_CONTEXT_MENU(): void {
+    const editorStore = useEditorStore()
     bus.on('SIDEBAR::show-in-folder', () => {
       const { pathname } = activeItem.value
       window.electron.shell.showItemInFolder(pathname)
@@ -249,8 +262,12 @@ export const useProjectStore = defineStore('project', () => {
           return
         }
 
-        paste(cb as PasteOptions)
+        const move = { src: cb.src, dest: cb.dest, type: cb.type } as PasteOptions
+        paste(move)
           .then(() => {
+            if (move.type === 'cut') {
+              editorStore.RENAME_IF_NEEDED({ src: move.src, dest: move.dest })
+            }
             clipboard.value = null
           })
           .catch((err) => {
@@ -315,6 +332,14 @@ export const useProjectStore = defineStore('project', () => {
     const dest = dirname + PATH_SEPARATOR + name
     rename(src, dest).then(() => {
       editorStore.RENAME_IF_NEEDED({ src, dest })
+      if (activeItem.value?.pathname === src) {
+        activeItem.value = {
+          ...activeItem.value,
+          pathname: dest,
+          name: window.path.basename(dest)
+        }
+      }
+      renameCache.value = null
     })
   }
 

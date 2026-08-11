@@ -79,9 +79,6 @@ if (!process.mas && process.env.NODE_ENV !== 'development') {
   }
 }
 
-// Register sandbox-safe IPC handlers used by the contextBridge preload
-registerSandboxIpcHandlers()
-
 // Windows-specific AppUserModelID
 electronApp.setAppUserModelId('com.electron.marktext')
 
@@ -111,6 +108,14 @@ try {
   }
   process.exit(1)
 }
+
+// Register sandbox-safe IPC handlers used by the contextBridge preload. The
+// uploader reads executable configuration from main-process state so renderer
+// requests cannot choose an arbitrary program to launch.
+registerSandboxIpcHandlers(async() => ({
+  currentUploader: String(await accessor.dataCenter.getItem('currentUploader')),
+  cliScript: String((await accessor.dataCenter.getItem('cliScript')) || '')
+}))
 const appController = new App(accessor, args as unknown as { _: string[] })
 appController.init()
 

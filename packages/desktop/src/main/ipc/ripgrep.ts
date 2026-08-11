@@ -4,17 +4,38 @@ import { ipcMain, type WebContents } from 'electron'
 import log from 'electron-log'
 import { rgPath as bundledRgPath } from '@vscode/ripgrep'
 
+const MAX_CONCURRENT_RIPGREP_PROCESSES = 32
+
 const resolveRgPath = (): string => {
   if (process.env.MARKTEXT_RIPGREP_PATH) return process.env.MARKTEXT_RIPGREP_PATH
   return bundledRgPath.replace(/\bapp\.asar\b/, 'app.asar.unpacked')
 }
 
 interface ActiveSearch {
-  sender: WebContents
   cancel: () => void
 }
 
-const activeSearches = new Map<string, ActiveSearch>()
+const activeSearches = new Map<WebContents, Map<string, ActiveSearch>>()
+const sendersWithCleanup = new WeakSet<WebContents>()
+
+const getActiveSearch = (sender: WebContents, searchId: string): ActiveSearch | undefined =>
+  activeSearches.get(sender)?.get(searchId)
+
+const setActiveSearch = (sender: WebContents, searchId: string, cancel: () => void): void => {
+  let searches = activeSearches.get(sender)
+  if (!searches) {
+    searches = new Map()
+    activeSearches.set(sender, searches)
+  }
+  searches.set(searchId, { cancel })
+}
+
+const deleteActiveSearch = (sender: WebContents, searchId: string): void => {
+  const searches = activeSearches.get(sender)
+  if (!searches) return
+  searches.delete(searchId)
+  if (searches.size === 0) activeSearches.delete(sender)
+}
 
 const sendIfAlive = (
   sender: WebContents | null | undefined,
@@ -29,14 +50,13 @@ const sendIfAlive = (
 }
 
 const cleanupAtSenderDestroy = (sender: WebContents | null | undefined): void => {
-  if (!sender) return
+  if (!sender || sendersWithCleanup.has(sender)) return
+  sendersWithCleanup.add(sender)
   const handler = (): void => {
-    for (const [id, entry] of activeSearches.entries()) {
-      if (entry.sender === sender) {
-        entry.cancel()
-        activeSearches.delete(id)
-      }
-    }
+    const searches = activeSearches.get(sender)
+    for (const entry of [...(searches?.values() ?? [])]) entry.cancel()
+    activeSearches.delete(sender)
+    sendersWithCleanup.delete(sender)
   }
   sender.once('destroyed', handler)
 }
@@ -190,7 +210,7 @@ const startTextSearch = (
     if (finished) return
     if (pendingDirs === 0 || err) {
       finished = true
-      activeSearches.delete(searchId)
+      deleteActiveSearch(sender, searchId)
       if (err) {
         sendIfAlive(sender, 'mt::rg::error', {
           searchId,
@@ -213,13 +233,15 @@ const startTextSearch = (
     }
     if (!finished) {
       finished = true
-      activeSearches.delete(searchId)
+      deleteActiveSearch(sender, searchId)
       sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
     }
   }
-  activeSearches.set(searchId, { sender, cancel })
+  setActiveSearch(sender, searchId, cancel)
 
-  for (const directoryPath of directories) {
+  let runningProcesses = 0
+  let startNext = (): void => {}
+  const startDirectory = (directoryPath: string): void => {
     let regexpStr: string | null = null
     let textPattern: string | null = null
     const args = ['--json']
@@ -250,6 +272,7 @@ const startTextSearch = (
     try {
       child = spawn(rgPath, args, { cwd: directoryPath, stdio: ['pipe', 'pipe', 'pipe'] })
     } catch (err) {
+      runningProcesses--
       finishIfDone(err)
       return
     }
@@ -262,6 +285,7 @@ const startTextSearch = (
     let pendingTrailingContexts: Set<unknown[]> = new Set()
 
     child.on('close', (code) => {
+      runningProcesses--
       if (code !== null && code > 1 && bufferError) {
         log.warn('Ripgrep finished with errors (exit code ' + code + '):', bufferError)
       }
@@ -279,6 +303,7 @@ const startTextSearch = (
       }
       pendingDirs--
       finishIfDone()
+      startNext()
     })
     child.on('error', (err) => finishIfDone(err))
     child.stderr?.on('data', (chunk: Buffer | string) => {
@@ -327,6 +352,18 @@ const startTextSearch = (
       }
     })
   }
+  const queuedDirectories = [...directories]
+  startNext = (): void => {
+    if (finished) return
+    while (runningProcesses < MAX_CONCURRENT_RIPGREP_PROCESSES) {
+      const directoryPath = queuedDirectories.shift()
+      if (!directoryPath) return
+      runningProcesses++
+      startDirectory(directoryPath)
+      if (finished) return
+    }
+  }
+  startNext()
 }
 
 const startFileSearch = (
@@ -346,7 +383,7 @@ const startFileSearch = (
     if (finished) return
     if (pendingDirs === 0 || err) {
       finished = true
-      activeSearches.delete(searchId)
+      deleteActiveSearch(sender, searchId)
       if (err) {
         sendIfAlive(sender, 'mt::rg::error', {
           searchId,
@@ -369,13 +406,15 @@ const startFileSearch = (
     }
     if (!finished) {
       finished = true
-      activeSearches.delete(searchId)
+      deleteActiveSearch(sender, searchId)
       sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
     }
   }
-  activeSearches.set(searchId, { sender, cancel })
+  setActiveSearch(sender, searchId, cancel)
 
-  for (const directoryPath of directories) {
+  let runningProcesses = 0
+  let startNext = (): void => {}
+  const startDirectory = (directoryPath: string): void => {
     const args = ['--files']
     if (options.followSymlinks) args.push('--follow')
     if (options.includeHidden) args.push('--hidden')
@@ -388,6 +427,7 @@ const startFileSearch = (
     try {
       child = spawn(rgPath, args, { cwd: directoryPath, stdio: ['pipe', 'pipe', 'pipe'] })
     } catch (err) {
+      runningProcesses--
       finishIfDone(err)
       return
     }
@@ -396,12 +436,14 @@ const startFileSearch = (
     let buffer = ''
     let bufferError = ''
     child.on('close', (code) => {
+      runningProcesses--
       if (code !== null && code > 1) {
         finishIfDone(new Error(bufferError))
         return
       }
       pendingDirs--
       finishIfDone()
+      startNext()
     })
     child.on('error', (err) => finishIfDone(err))
     child.stderr?.on('data', (chunk: Buffer | string) => {
@@ -419,6 +461,18 @@ const startFileSearch = (
       }
     })
   }
+  const queuedDirectories = [...directories]
+  startNext = (): void => {
+    if (finished) return
+    while (runningProcesses < MAX_CONCURRENT_RIPGREP_PROCESSES) {
+      const directoryPath = queuedDirectories.shift()
+      if (!directoryPath) return
+      runningProcesses++
+      startDirectory(directoryPath)
+      if (finished) return
+    }
+  }
+  startNext()
 }
 
 interface RipgrepRequest {
@@ -431,14 +485,28 @@ interface RipgrepRequest {
 
 export const registerRipgrepHandlers = (): void => {
   ipcMain.handle('mt::rg::start', (event, req: RipgrepRequest) => {
+    if (!req || typeof req !== 'object') throw new TypeError('Invalid ripgrep request')
     const { searchId, mode, directories, pattern, options } = req
+    if (typeof searchId !== 'string' || !searchId) throw new TypeError('Invalid search identifier')
+    if (mode !== 'files' && mode !== 'text') throw new TypeError('Invalid search mode')
+    if (
+      !Array.isArray(directories) ||
+      directories.length === 0 ||
+      directories.some((directory) => typeof directory !== 'string' || !directory)
+    ) {
+      throw new TypeError('Search directories must contain at least one path')
+    }
+    if (typeof pattern !== 'string') throw new TypeError('Invalid search pattern')
+    if (getActiveSearch(event.sender, searchId)) {
+      throw new Error(`Search identifier is already active: ${searchId}`)
+    }
     cleanupAtSenderDestroy(event.sender)
     if (mode === 'files') startFileSearch(event.sender, searchId, directories, options || {})
     else startTextSearch(event.sender, searchId, directories, pattern, options || {})
-    return true
+    return { searchId }
   })
-  ipcMain.on('mt::rg::cancel', (_event, searchId: string) => {
-    const entry = activeSearches.get(searchId)
+  ipcMain.on('mt::rg::cancel', (event, searchId: string) => {
+    const entry = getActiveSearch(event.sender, searchId)
     if (entry) entry.cancel()
   })
 }

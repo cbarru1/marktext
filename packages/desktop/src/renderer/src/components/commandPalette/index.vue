@@ -16,6 +16,10 @@
               v-model="query"
               type="text"
               class="search"
+              role="combobox"
+              aria-controls="command-palette-options"
+              v-bind:aria-activedescendant="selectedCommandIndex >= 0 ? `command-palette-option-${selectedCommandIndex}` : undefined"
+              :aria-expanded="showCommandPalette"
               :placeholder="placeholderText"
               @keydown="handleBeforeInput"
               @keyup="handleInput"
@@ -28,10 +32,13 @@
           >
             <ul
               v-if="availableCommands.length"
+              id="command-palette-options"
               class="commands"
+              role="listbox"
             >
               <li
                 v-for="(item, index) of availableCommands"
+                :id="`command-palette-option-${index}`"
                 :key="index"
                 :ref="
                   (el) => {
@@ -39,6 +46,8 @@
                   }
                 "
                 :class="{ active: index === selectedCommandIndex }"
+                role="option"
+                v-bind:aria-selected="index === selectedCommandIndex"
                 @click="search(item.id)"
               >
                 <span

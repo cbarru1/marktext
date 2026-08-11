@@ -6,7 +6,7 @@ import { IMAGE_EXT_REG, URL_REG } from '../config';
 import { findContentDOM } from '../selection/dom';
 import { getUniqueId } from '../utils';
 import { getBlock, query } from '../utils/dom';
-import { checkImageContentType, getImageInfo, getImageSrc } from '../utils/image';
+import { checkImageContentType, encodeImageSrc, getImageInfo, getImageSrc } from '../utils/image';
 import logger from '../utils/logger';
 
 const debug = logger('editor:dragDropImage:');
@@ -46,10 +46,9 @@ function verticalPosition(event: DragEvent, rect: DOMRect): 'up' | 'down' {
 
 // A single dragged image FILE: exactly one item, of an image MIME type.
 function isImageFileDrag(dataTransfer: DataTransfer): boolean {
-    return (
-        dataTransfer.items.length === 1
-        && dataTransfer.items[0].type.includes('image')
-    );
+    const files = Array.from(dataTransfer.files);
+    return files.length === 1
+        && (files[0].type.includes('image') || IMAGE_EXT_REG.test(files[0].name));
 }
 
 // The "image dragged from a browser" signature: a `text/uri-list` item that
@@ -60,9 +59,7 @@ function isWebImageDrag(dataTransfer: DataTransfer): boolean {
     const items = Array.from(dataTransfer.items);
     const hasUri = items.some(i => i.type === 'text/uri-list');
     const hasHtml = items.some(i => i.type === 'text/html');
-    const hasText = items.some(i => i.type === 'text/plain');
-
-    return hasUri && hasHtml && !hasText;
+    return hasUri && hasHtml;
 }
 
 // Resolve the drop target to an outermost block + insert position. Returns
@@ -241,7 +238,7 @@ function handleFileImage(
     target: IDropTarget,
 ): boolean {
     const files = Array.from(event.dataTransfer?.files ?? []);
-    const image = files.find(file => /image/.test(file.type));
+    const image = files.find(file => /image/.test(file.type) || IMAGE_EXT_REG.test(file.name));
     if (!image)
         return false;
 
@@ -250,14 +247,15 @@ function handleFileImage(
         return false;
 
     const { name } = image;
+    const encodedPath = encodeImageSrc(path);
 
     if (!muya.options.imageAction) {
-        insertImageParagraph(muya, target, `![${name}](${path})`);
+        insertImageParagraph(muya, target, `![${name}](${encodedPath})`);
         return true;
     }
 
     const loadingId = `loading-${getUniqueId()}`;
-    insertImageParagraph(muya, target, `![${loadingId}](${path})`);
+    insertImageParagraph(muya, target, `![${loadingId}](${encodedPath})`);
 
     void persistDroppedImage(muya, path, name, loadingId);
 

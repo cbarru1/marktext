@@ -49,8 +49,8 @@ const INLINE_UPDATE_FRAGMENTS = [
     '(?:^|\n) {0,3}([*+-] {1,4})', // Bullet list
     '^(\\[[x ]\\] {1,4})', // Task list **match from beginning**
     '(?:^|\n) {0,3}(\\d{1,9}(?:\\.|\\)) {1,4})', // Order list
-    '(?:^|\n) {0,3}(#{1,6})(?=\\s+|$)', // ATX headings
-    '^[\\s\\S]+?\\n {0,3}(={3,}|-{3,})(?= +|$)', // Setext headings **match from beginning**
+    '(?:^|\n) {0,3}(#{1,6})(?=\\s|$)', // ATX headings
+    '^[\\s\\S]+?\\n {0,3}(={3,}|-{3,})(?= |$)', // Setext headings **match from beginning**
     '(?:^|\n) {0,3}(>).+', // Block quote
     '^( {4,})', // Indent code **match from beginning**
     // '^(\\[\\^[^\\^\\[\\]\\s]+?(?<!\\\\)\\]: )', // Footnote **match from beginning**
@@ -1014,7 +1014,7 @@ class Format extends Content {
         let atxLineHasPushed = false;
 
         for (const l of lines) {
-            if (/^ {0,3}#{1,6}(?=\s+|$)/.test(l) && !atxLineHasPushed) {
+            if (/^ {0,3}#{1,6}(?=\s|$)/.test(l) && !atxLineHasPushed) {
                 atxLine = l;
                 atxLineHasPushed = true;
             }
@@ -1093,7 +1093,7 @@ class Format extends Content {
         let setextLineHasPushed = false;
 
         for (const l of lines) {
-            if (/^ {0,3}(?:={3,}|-{3,})(?= +|$)/.test(l) && !setextLineHasPushed)
+            if (/^ {0,3}(?:={3,}|-{3,})(?= |$)/.test(l) && !setextLineHasPushed)
                 setextLineHasPushed = true;
             else if (!setextLineHasPushed)
                 setextLines.push(l);

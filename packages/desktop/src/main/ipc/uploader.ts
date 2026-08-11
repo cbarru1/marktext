@@ -1,6 +1,6 @@
 import path from 'path'
 import { tmpdir } from 'os'
-import { exec, execFile } from 'child_process'
+import { execFile } from 'child_process'
 import fs from 'fs-extra'
 import { ipcMain } from 'electron'
 import commandExists from 'command-exists'
@@ -17,6 +17,28 @@ const buildPreferredPathEnv = (): string => {
   const merged = [...cur]
   for (const p of extras) if (p && !merged.includes(p)) merged.push(p)
   return merged.filter(Boolean).join(path.delimiter)
+}
+
+const buildUploaderEnv = (): NodeJS.ProcessEnv => {
+  const allowedKeys =
+    process.platform === 'win32'
+      ? [
+        'APPDATA',
+        'COMSPEC',
+        'LOCALAPPDATA',
+        'PATHEXT',
+        'SYSTEMROOT',
+        'TEMP',
+        'TMP',
+        'USERPROFILE',
+        'WINDIR'
+      ]
+      : ['HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']
+  const env: NodeJS.ProcessEnv = { PATH: buildPreferredPathEnv() }
+  for (const key of allowedKeys) {
+    if (process.env[key] !== undefined) env[key] = process.env[key]
+  }
+  return env
 }
 
 const resolvePicgoBinary = (): string | null => {
@@ -56,6 +78,7 @@ const parsePicgoOutput = (text: unknown): string | null => {
       .map((l) => l.trim())
       .filter(Boolean)
     for (const line of lines) {
+      if (/^https?:\/\/\S+$/i.test(line)) return line
       if (
         (line.startsWith('{') && line.endsWith('}')) ||
         (line.startsWith('[') && line.endsWith(']'))
@@ -91,30 +114,21 @@ const uploadByPicgo = (localPath: string): Promise<string> =>
   new Promise((resolve, reject) => {
     const cmd = resolvePicgoBinary()
     if (!cmd) return reject(new Error('PicGo command not found in PATH'))
-    exec(
-      `${cmd} u "${localPath}"`,
-      { env: { ...process.env, PATH: buildPreferredPathEnv() } },
-      (err, stdout, stderr) => {
-        if (err) return reject(err)
-        const text = String(stdout || '') + (stderr ? `\n${String(stderr)}` : '')
-        const url = parsePicgoOutput(text)
-        if (url) resolve(url)
-        else reject(new Error(`PicGo upload error: cannot parse output\n${text.slice(0, 400)}`))
-      }
-    )
+    execFile(cmd, ['u', localPath], { env: buildUploaderEnv() }, (err, stdout, stderr) => {
+      if (err) return reject(err)
+      const text = String(stdout || '') + (stderr ? `\n${String(stderr)}` : '')
+      const url = parsePicgoOutput(text)
+      if (url) resolve(url)
+      else reject(new Error(`PicGo upload error: cannot parse output\n${text.slice(0, 400)}`))
+    })
   })
 
 const uploadByCli = (cliScript: string, localPath: string): Promise<string> =>
   new Promise((resolve, reject) => {
-    execFile(
-      cliScript,
-      [localPath],
-      { env: { ...process.env, PATH: buildPreferredPathEnv() } },
-      (err, data) => {
-        if (err) return reject(err)
-        resolve(String(data || '').trim())
-      }
-    )
+    execFile(cliScript, [localPath], { env: buildUploaderEnv() }, (err, data) => {
+      if (err) return reject(err)
+      resolve(String(data || '').trim())
+    })
   })
 
 const writeBinaryToTmp = async(
@@ -172,16 +186,34 @@ interface UploadRequest {
   preferences: { currentUploader: string; cliScript: string }
 }
 
-export const registerUploaderHandlers = (): void => {
+interface UploaderPreferences {
+  currentUploader: string
+  cliScript: string
+}
+
+export type UploaderPreferencesProvider = () => UploaderPreferences | Promise<UploaderPreferences>
+
+export const registerUploaderHandlers = (
+  getTrustedPreferences?: UploaderPreferencesProvider
+): void => {
   ipcMain.handle('mt::uploader::upload', async(_event, req: UploadRequest) => {
     const { pathname, image, isPath, preferences } = req
+    // PicGo is a fixed binary selected by the main process. Custom executables
+    // must come from main-process state rather than an IPC request supplied by
+    // a potentially compromised renderer.
+    const trustedPreferences = getTrustedPreferences
+      ? await getTrustedPreferences()
+      : preferences.currentUploader === 'picgo'
+        ? { currentUploader: 'picgo', cliScript: '' }
+        : null
+    if (!trustedPreferences) return image
     if (isPath) {
       const dir = path.dirname(pathname)
       const imagePath = path.resolve(dir, image as string)
       const isImg = isImageFile(imagePath)
       if (!isImg) return image
-      return uploadFromPath(imagePath, preferences)
+      return uploadFromPath(imagePath, trustedPreferences)
     }
-    return uploadFromBuffer(image as BufferImagePayload, preferences)
+    return uploadFromBuffer(image as BufferImagePayload, trustedPreferences)
   })
 }
