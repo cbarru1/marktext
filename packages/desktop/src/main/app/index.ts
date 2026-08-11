@@ -22,6 +22,7 @@ import EditorWindow from '../windows/editor'
 import SettingWindow from '../windows/setting'
 import { setLanguage } from '../i18n'
 import { getNativeThemeSource, isDarkApplicationTheme } from './nativeTheme'
+import { runWhenReady } from './runWhenReady'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -107,7 +108,7 @@ class App {
 
     app.on('open-file', this.openFile) // macOS only
 
-    app.on('ready', this.ready)
+    void runWhenReady(app, this.ready)
 
     app.on('window-all-closed', () => {
       // Close all the image path watcher
