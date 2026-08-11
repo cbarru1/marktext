@@ -49,10 +49,10 @@
       <div :class="showCustomTitleBar ? 'left-toolbar title-no-drag' : 'right-toolbar'">
         <div
           v-if="showCustomTitleBar"
-          class="frameless-titlebar-menu title-no-drag"
-          @click.stop="handleMenuClick"
+          class="marktext-badge"
+          aria-label="MarkText"
         >
-          <span class="text-center-vertical">&#9776;</span>
+          M
         </div>
         <el-tooltip
           v-if="wordCount"
@@ -275,10 +275,6 @@ const handleMinimizeClick = () => {
   window.electron.windowControl.minimize()
 }
 
-const handleMenuClick = () => {
-  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20 })
-}
-
 const rename = () => {
   if (props.platform === 'darwin') {
     editorStore.RESPONSE_FOR_RENAME()
@@ -320,7 +316,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .title-bar-editor-bg {
   height: var(--titleBarHeight);
-  background: var(--editorBgColor);
+  background: color-mix(in srgb, var(--sideBarBgColor) 84%, var(--editorBgColor));
   position: relative;
   left: 0;
   top: 0;
@@ -460,8 +456,18 @@ div.title > span {
   left: 50%;
   transform: translateX(-50%) translateY(-50%);
 }
-.frameless-titlebar-menu {
-  color: var(--sideBarColor);
+.marktext-badge {
+  -webkit-app-region: no-drag;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  color: #fff;
+  background: var(--themeColor);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
 }
 .frameless-titlebar-close:hover {
   background-color: rgb(228, 79, 79);

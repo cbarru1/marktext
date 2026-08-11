@@ -1,38 +1,41 @@
 <template>
   <div class="editor-container">
-    <side-bar v-if="init" />
+    <title-bar
+      :project="projectTree"
+      :pathname="pathname"
+      :filename="filename"
+      :active="windowActive"
+      :word-count="wordCount"
+      :platform="platform"
+      :is-saved="isSaved"
+    />
+    <ribbon-bar v-if="init" />
 
-    <div class="editor-middle">
-      <title-bar
-        :project="projectTree"
-        :pathname="pathname"
-        :filename="filename"
-        :active="windowActive"
-        :word-count="wordCount"
-        :platform="platform"
-        :is-saved="isSaved"
-      />
+    <div class="editor-workspace">
+      <side-bar v-if="init" />
 
-      <div
-        v-if="!init"
-        class="editor-placeholder"
-      />
-      <recent v-if="!hasCurrentFile && init" />
-      <editor-with-tabs
-        v-if="hasCurrentFile && init"
-        :markdown="markdown"
-        :cursor="cursor"
-        :muya-index-cursor="muyaIndexCursor"
-        :source-code="sourceCode"
-        :show-tab-bar="showTabBar"
-        :text-direction="textDirection"
-        :platform="platform"
-      />
-      <command-palette />
-      <about-dialog />
-      <export-setting-dialog />
-      <rename />
-      <import-modal />
+      <div class="editor-middle">
+        <div
+          v-if="!init"
+          class="editor-placeholder"
+        />
+        <recent v-if="!hasCurrentFile && init" />
+        <editor-with-tabs
+          v-if="hasCurrentFile && init"
+          :markdown="markdown"
+          :cursor="cursor"
+          :muya-index-cursor="muyaIndexCursor"
+          :source-code="sourceCode"
+          :show-tab-bar="showTabBar"
+          :text-direction="textDirection"
+          :platform="platform"
+        />
+        <command-palette />
+        <about-dialog />
+        <export-setting-dialog />
+        <rename />
+        <import-modal />
+      </div>
     </div>
   </div>
 </template>
@@ -45,6 +48,7 @@ import { addStyles, addThemeStyle, addCustomStyle, type AddStylesOptions } from 
 import Recent from '@/components/recent/index.vue'
 import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import TitleBar from '@/components/titleBar/index.vue'
+import RibbonBar from '@/components/ribbonBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
 import AboutDialog from '@/components/about/index.vue'
 import CommandPalette from '@/components/commandPalette/index.vue'
@@ -222,7 +226,7 @@ onMounted(async () => {
 .editor-placeholder,
 .editor-container {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   position: absolute;
   width: 100vw;
   height: 100vh;
@@ -230,6 +234,12 @@ onMounted(async () => {
   left: 0;
   right: 0;
   bottom: 0;
+}
+.editor-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 .editor-container .hide {
   z-index: -1;
@@ -244,7 +254,8 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 100vh;
+  min-height: 0;
+  min-width: 0;
   position: relative;
   & > .editor {
     flex: 1;

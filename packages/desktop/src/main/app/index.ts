@@ -108,7 +108,9 @@ class App {
 
     app.on('open-file', this.openFile) // macOS only
 
-    void runWhenReady(app, this.ready)
+    runWhenReady(app, this.ready).catch((error: unknown) => {
+      log.error('Failed to initialize the application after Electron became ready:', error)
+    })
 
     app.on('window-all-closed', () => {
       // Close all the image path watcher
